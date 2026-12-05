@@ -9,7 +9,9 @@
 win_scripts/RenderVideo/
 ├─ RenderVideo.psd1   # 模块清单
 ├─ RenderVideo.psm1   # 实现
-└─ README.md          # 完整参数和示例
+├─ README.md          # 完整参数和示例
+└─ tests/
+   └─ Test-SplitVideoConflict.ps1  # 冲突策略轻量测试
 ```
 
 ## 公开函数
@@ -76,6 +78,16 @@ ffmpeg -i input -map 0 -c copy -f segment -segment_times t1,t2 -reset_timestamps
 一次读取即可产出所有分段，速度接近磁盘复制。分段编号从 `-StartNumber`（默认 1）开始。
 
 `-c copy` 只能在关键帧处切；如果两个时间点落在同一个 GOP 内，ffmpeg 可能少生成分段，函数会报错并保留已生成文件。
+
+### 输出冲突策略
+
+`Split-Video` 默认 AutoRename：目标已存在时在基名后追加 `_v2`、`_v3` 等后缀，旧文件不覆盖。多分段会按整套文件检查，只有候选基名下所有分段都可用时才使用该基名；文件名仍以 `_split_n` 结尾，保持上传端识别。
+
+- `-FailIfExists`：目标存在时在启动 ffmpeg 前报错；和 `-DryRun` 一起使用时也检查冲突。
+- `-Overwrite`：覆盖原目标，不生成 `_vN` 文件。
+- 两个参数互斥。
+- `-OutputPath` 唯一输出文件冲突时改为 `name_v2.ext`。
+- 返回对象包含 `Renamed`，表示本次是否自动改名。
 
 ### 只输出内部区间
 
@@ -154,7 +166,8 @@ Split-Video -InputPath .\a.mkv -TimePoint 10:00, 20:00 |
 - 实际 NVENC 编码、`Split-Video` 拆分、进度显示均通过。
 - `-NoProgress` 可关闭进度，日志中不包含进度行。
 - 参数错误会抛异常并清理临时 `.part` 文件。
-- 现有输出未加 `-Overwrite` 会直接报错。
+- 现有输出默认自动改名为 `_v2` 基名；`-FailIfExists` 恢复直接报错，`-Overwrite` 显式覆盖。
+- `Split-Video` 冲突策略测试在 PowerShell 5.1 和 7 下通过，覆盖默认改名、整套分段检查、`-FailIfExists`、`-Overwrite`、`-OutputPath` 和 `Renamed`。
 - `Split-Video -OnlyInner` 在 `test.mkv` 上验证：5:00/10:00 输出 1 段（约 300 秒），5:00/10:00/15:00 输出 2 段；临时目录成功后清理。
 - `-OnlyInner` 只传一个时间点会报错；关键帧不足时会报错并保留临时目录。
 - Windows PowerShell `5.1.26100` 下 `-OnlyInner -DryRun` 通过。

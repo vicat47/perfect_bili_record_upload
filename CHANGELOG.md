@@ -1,5 +1,9 @@
 # 20261206
 
+- `Split-Video` 默认冲突策略改为 AutoRename：目标已存在时自动使用 `_v2`、`_v3` 等基名，多分段按整套文件检查，旧文件不覆盖。
+- 新增 `-FailIfExists` 恢复“目标存在就报错”的旧行为；它与 `-Overwrite` 互斥，`-DryRun` 也会检查冲突。
+- `Split-Video` 的 DryRun 和成功结果增加 `Renamed` 布尔值；`-OutputPath` 唯一输出文件冲突时同样改为 `_v2` 文件名。
+- `RenderVideo` 模块版本提升到 1.5.0，新增 `win_scripts/RenderVideo/tests/Test-SplitVideoConflict.ps1`，更新 README、模块文档和 AGENTS 说明。
 - OBS `handle_stop.py` 配置页增加自动 i18n：通过 `obs_get_locale()` 跟随 OBS 界面语言，`zh-*` 显示简体中文，其他或读取失败回退英文。
 - 翻译配置页静态标签（BVID、自动入队、上传账号、重新加载、Redis host/port/database）和上传账号下拉框的默认账号/未配置账号提示；不增加语言选择设置。
 - OBS 切换语言后可重新打开脚本属性或重载脚本；队列 JSON、Redis 键和 BVID/profile 绑定行为不变。

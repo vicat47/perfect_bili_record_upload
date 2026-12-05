@@ -1,6 +1,6 @@
 ﻿@{
     RootModule           = 'RenderVideo.psm1'
-    ModuleVersion        = '1.4.1'
+    ModuleVersion        = '1.5.0'
     GUID                 = 'da88d6f2-0942-4d52-b4ab-13ae9d69b7c4'
     Author               = 'Vicat'
     CompanyName          = ''
@@ -16,7 +16,7 @@
         PSData = @{
             Tags         = @('ffmpeg', 'video', 'render', 'nvenc')
             ProjectUri   = ''
-            ReleaseNotes = 'Add -OutputPath to Split-Video for a single exact output file.'
+            ReleaseNotes = 'Split-Video defaults to AutoRename on output conflicts, with -FailIfExists and Renamed results.'
         }
     }
 }

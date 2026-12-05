@@ -657,6 +657,8 @@ function Split-Video {
         输入若干内部时间点，输出：
             0 -> t1, t1 -> t2, ..., 最后一个时间点 -> end
         默认输出到当前目录，文件名为 <输入文件名>_split_<n><扩展名>。
+        默认冲突策略是 AutoRename：目标已存在时自动追加 _v2、_v3 等后缀，
+        不会覆盖也不会报错。需要覆盖用 -Overwrite；需要保持旧行为用 -FailIfExists。
         因为使用 -c copy，不会重新编码，切点会受关键帧限制，实际位置可能略有偏差。
         默认显示 ffmpeg 风格进度；加 -NoProgress 可关闭。
 
@@ -715,6 +717,7 @@ function Split-Video {
         [switch]$OnlyInner,
 
         [switch]$Overwrite,
+        [switch]$FailIfExists,
 
         [ValidateSet('quiet', 'panic', 'fatal', 'error', 'warning', 'info', 'verbose', 'debug')]
         [string]$LogLevel = 'warning',
@@ -726,6 +729,10 @@ function Split-Video {
         [switch]$NoProgress,
         [switch]$DryRun
     )
+
+    if ($Overwrite -and $FailIfExists) {
+        throw '-Overwrite and -FailIfExists cannot be used together.'
+    }
 
     $inputItem = Get-Item -LiteralPath $InputPath -ErrorAction Stop
     if ($inputItem.PSIsContainer) {
@@ -861,19 +868,29 @@ function Split-Video {
     $fastOnlyInner = $onlyInner -and ($sortedTimes.Count -eq 2)
 
     $safeOutputDir = $outputDir -replace '%', '%%'
-    $safeBaseName = $baseName -replace '%', '%%'
 
-    $finalFiles = @()
-    if ($onlyInner) {
-        for ($segmentIndex = 0; $segmentIndex -lt ($sortedTimes.Count - 1); $segmentIndex++) {
-            $finalFiles += Join-Path $outputDir ("${baseName}_split_$($StartNumber + $segmentIndex)$extension")
+    function Get-SplitOutputFiles {
+        param(
+            [Parameter(Mandatory = $true)]
+            [string]$CandidateBase
+        )
+
+        $files = @()
+        if ($onlyInner) {
+            for ($segmentIndex = 0; $segmentIndex -lt ($sortedTimes.Count - 1); $segmentIndex++) {
+                $files += Join-Path $outputDir ("${CandidateBase}_split_$($StartNumber + $segmentIndex)$extension")
+            }
         }
-    }
-    else {
-        for ($segmentIndex = 0; $segmentIndex -le $sortedTimes.Count; $segmentIndex++) {
-            $finalFiles += Join-Path $outputDir ("${baseName}_split_$($StartNumber + $segmentIndex)$extension")
+        else {
+            for ($segmentIndex = 0; $segmentIndex -le $sortedTimes.Count; $segmentIndex++) {
+                $files += Join-Path $outputDir ("${CandidateBase}_split_$($StartNumber + $segmentIndex)$extension")
+            }
         }
+        return $files
     }
+
+    $renamed = $false
+    $finalFiles = @(Get-SplitOutputFiles -CandidateBase $baseName)
 
     if ($exactOutputPath) {
         if ($finalFiles.Count -ne 1) {
@@ -881,6 +898,59 @@ function Split-Video {
         }
         $finalFiles = @($exactOutputPath)
     }
+
+    $existingFiles = @($finalFiles | Where-Object { Test-Path -LiteralPath $_ })
+    if ($existingFiles.Count -gt 0) {
+        if ($FailIfExists) {
+            throw "Output files already exist: $($existingFiles -join ', '). Use -Overwrite to replace them, or omit -FailIfExists to auto-rename."
+        }
+
+        if (-not $Overwrite) {
+            if ($exactOutputPath) {
+                $exactDir = [IO.Path]::GetDirectoryName($exactOutputPath)
+                if ([string]::IsNullOrWhiteSpace($exactDir)) {
+                    $exactDir = $outputDir
+                }
+                $exactStem = [IO.Path]::GetFileNameWithoutExtension($exactOutputPath)
+                $exactExt = [IO.Path]::GetExtension($exactOutputPath)
+                $resolvedPath = $null
+                for ($version = 2; $version -le 9999; $version++) {
+                    $candidate = Join-Path $exactDir ("${exactStem}_v$version$exactExt")
+                    if (-not (Test-Path -LiteralPath $candidate)) {
+                        $resolvedPath = $candidate
+                        $baseName = "${exactStem}_v$version"
+                        break
+                    }
+                }
+                if (-not $resolvedPath) {
+                    throw "Could not find a free output name for: $exactOutputPath"
+                }
+                $exactOutputPath = $resolvedPath
+                $finalFiles = @($resolvedPath)
+            }
+            else {
+                $resolvedBase = $null
+                for ($version = 2; $version -le 9999; $version++) {
+                    $candidateBase = "${baseName}_v$version"
+                    $candidateFiles = @(Get-SplitOutputFiles -CandidateBase $candidateBase)
+                    $candidateExisting = @($candidateFiles | Where-Object { Test-Path -LiteralPath $_ })
+                    if ($candidateExisting.Count -eq 0) {
+                        $resolvedBase = $candidateBase
+                        $finalFiles = $candidateFiles
+                        break
+                    }
+                }
+                if (-not $resolvedBase) {
+                    throw "Could not find a free output name for base: $baseName"
+                }
+                $baseName = $resolvedBase
+            }
+            $renamed = $true
+            Write-Verbose "Output files already exist; using renamed outputs: $($finalFiles -join ', ')"
+        }
+    }
+
+    $safeBaseName = $baseName -replace '%', '%%'
 
     $tempDir = $null
     if ($onlyInner) {
@@ -908,11 +978,6 @@ function Split-Video {
     }
     else {
         $ffmpegOutputFiles = @($finalFiles)
-    }
-
-    $existingFiles = @($finalFiles | Where-Object { Test-Path -LiteralPath $_ })
-    if ($existingFiles.Count -gt 0 -and -not $Overwrite) {
-        throw "Output files already exist: $($existingFiles -join ', '). Use -Overwrite to replace them."
     }
 
     $ffmpeg = Resolve-Executable -NameOrPath $FFmpegPath -DisplayName 'ffmpeg'
@@ -1012,6 +1077,7 @@ function Split-Video {
         OutputDirectory = $outputDir
         SplitPoints     = @($sortedTimes)
         OnlyInner       = $onlyInner
+        Renamed         = $renamed
         OutputFiles     = @($expectedOutputInfo)
         CommandLine     = $displayCommand
     }
@@ -1113,6 +1179,7 @@ function Split-Video {
         OutputDirectory = $outputDir
         SplitPoints     = @($sortedTimes)
         OnlyInner       = $onlyInner
+        Renamed         = $renamed
         OutputFiles     = @($outputInfo)
         Success         = $true
         ExitCode        = 0

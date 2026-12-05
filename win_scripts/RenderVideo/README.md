@@ -231,6 +231,24 @@ a_split_3.mkv    # 20:00 -> end
 Split-Video .\a.mkv 10:00 20:00
 ```
 
+### 输出文件冲突
+
+默认策略是 **AutoRename**：目标文件已存在时，自动在基名后追加 `_v2`、`_v3` 等后缀，不覆盖旧文件，也不因普通冲突报错。
+
+```text
+a.mkv 已存在 a_split_1.mkv / a_split_2.mkv 时：
+第二次输出 a_v2_split_1.mkv / a_v2_split_2.mkv
+第三次输出 a_v3_split_1.mkv / a_v3_split_2.mkv
+```
+
+- 多分段会按整套文件检查冲突；只要候选基名下任意一个分段已存在，就继续尝试下一个 `_vN`。
+- 文件名仍以 `_split_n` 结尾，不影响 Node-RED 对分段文件的识别。
+- `-OutputPath` 指定的唯一输出文件冲突时，会改为 `name_v2.ext`。
+- `-FailIfExists`：目标存在时在启动 ffmpeg 前报错，恢复旧行为；和 `-DryRun` 一起使用时也会检查冲突。
+- `-Overwrite`：覆盖原目标，不生成 `_vN` 文件。
+- `-Overwrite` 和 `-FailIfExists` 不能同时使用。
+- 返回对象的 `Renamed` 表示本次是否发生了自动改名。
+
 指定输出目录、强制 mp4、覆盖已有文件：
 
 ```powershell
@@ -278,10 +296,14 @@ Split-Video -InputPath .\a.mkv -TimePoint 10:00,20:00,30:00 -OnlyInner
 | `-OutputPath` / `-OutputFile` | 空 | 唯一输出文件的完整路径；仅用于恰好一个输出文件（`-OnlyInner` 恰好两个时间点） |
 | `-StartNumber` | `1` | 第一段的编号 |
 | `-OnlyInner` / `-ExcludeEnds` | 关 | 只输出内部区间，不输出 0→t1 和 tN→end |
-| `-Overwrite` | 关 | 输出已存在时允许覆盖 |
+| `-Overwrite` | 关 | 输出已存在时覆盖原文件，不自动改名 |
+| `-FailIfExists` | 关 | 输出已存在时直接报错（旧行为）；不能与 `-Overwrite` 同时使用 |
 | `-NoProgress` | 关 | 关闭实时进度 |
 | `-LogLevel` | `warning` | ffmpeg 日志级别 |
 | `-LogPath` | 空 | 把 ffmpeg 输出写到文件 |
+| `-FFmpegPath` | `ffmpeg` | ffmpeg 可执行文件路径 |
+| `-FFprobePath` | `ffprobe` | ffprobe 可执行文件路径 |
+| `-ExtraFFmpegArgs` | 空 | 追加任意 ffmpeg 参数 |
 | `-DryRun` | 关 | 只构建命令并返回 |
 | `-WhatIf` | - | 标准 `-WhatIf` |
 
@@ -294,8 +316,9 @@ Split-Video -InputPath .\a.mkv -TimePoint 10:00,20:00,30:00 -OnlyInner
 - segment muxer 没有 `total_size` 时进度显示 `size=N/A`；快速路径显示实际大小。
 - 默认保留输入容器的扩展名。强制 `-OutputExtension .mp4` 时，如果源码流/字幕等 MP4 不支持，ffmpeg 会报错。
 - 使用 `-map 0` 保留所有流（视频、音频、字幕等）。
-- 之前拆分留下的 `_split_n` 文件不会自动删除；重新拆分时注意 `-Overwrite` 和编号。
-- 拆分失败时，已经生成的 segment 文件可能会保留，重跑时用 `-Overwrite`。
+- 之前拆分留下的 `_split_n` 文件不会自动删除；默认重跑会生成新的 `_vN` 文件，需要覆盖用 `-Overwrite`，需要旧行为用 `-FailIfExists`。
+- 拆分失败时，已经生成的 segment 文件可能会保留；重跑默认自动改名，需要覆盖用 `-Overwrite`，需要报错用 `-FailIfExists`。
+- 冲突策略可以用 `pwsh -File .\win_scripts\RenderVideo\tests\Test-SplitVideoConflict.ps1` 验证；脚本会生成临时测试视频，不写仓库。
 
 ## Invoke-VideoRender 主要参数
 

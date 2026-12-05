@@ -55,10 +55,10 @@ Test-RenderEnvironment
   `Get-ChildItem win_scripts -Recurse -Include *.ps1,*.psm1,*.psd1 | Where-Object { [IO.File]::ReadAllBytes($_.FullName)[0] -ne 0xEF }`
 - Keep scripts compatible with Windows PowerShell 5.1 and PowerShell 7 (`#Requires -Version 5.1`); avoid PS7-only syntax.
 - Keep the boundary: `RenderVideo` is pure ffmpeg encode/split and must not gain Redis/notification/upload dependencies; those belong in `PerfectBili.Common`.
-- Public functions must be listed in the module manifest `FunctionsToExport`. Bump `ModuleVersion` (currently RenderVideo 1.4.1, PerfectBili.Common 1.1.3) and add a top entry to `CHANGELOG.md` under `# YYYYMMDD` when changing behavior.
+- Public functions must be listed in the module manifest `FunctionsToExport`. Bump `ModuleVersion` (currently RenderVideo 1.5.0, PerfectBili.Common 1.1.6) and add a top entry to `CHANGELOG.md` under `# YYYYMMDD` when changing behavior.
 - User-facing docs and PowerShell comments are Chinese; keep new docs/comments in that style. Commit subjects use `feat:` / `fix:` / `refactor:`.
 - Never commit `win_scripts/render.config.psd1`, `upload.config.psd1`, or `bvid.txt`; only examples are tracked. Notification JSON is `{ "target": ..., "content": ... }` with `Auth.Type` `basic`/`bearer`/`none`; the old Docker `{ "para": ... }` format is legacy.
-- `Split-Video` conflict docs are in flux: `RenderVideo/README.md` may still say existing outputs error, while the current implementation has auto-rename/`-FailIfExists` work. Read `RenderVideo.psm1` before editing those docs.
+- `Split-Video` defaults to AutoRename on output conflicts (`_v2` base suffix) and returns `Renamed`; use `-FailIfExists` for the old error behavior, `-Overwrite` for explicit overwrite. Keep `RenderVideo/README.md` and the conflict test in sync.
 
 ## OBS deployment and Python gotchas
 
