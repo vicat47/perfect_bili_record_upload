@@ -31,6 +31,8 @@ flowchart LR
     UW -->|biliup append| BILI[Bilibili]
 ```
 
+> 当前生产链路已改为 OBS/脚本直接入队 `biliup:render-list`，由 NAS 上的 Node-RED `biliup 直接 v2` 上传；上面的渲染/上传 worker 流程属于历史说明。当前架构以 [`docs/architecture.md`](./docs/architecture.md) 为准。
+
 ![流程图](./README.assets/flow.drawio.svg)
 
 ## 目录结构
@@ -52,6 +54,8 @@ perfect_bili_record_upload
 │  ├─ PerfectBili.Common/      # 日志、通知、Redis 公共模块
 │  ├─ append_render_redis.bat  # 拖拽入队入口
 │  ├─ enqueue_render.ps1       # 入队实现
+│  ├─ plugin_switch.ps1        # 插件总开关
+│  ├─ upload_switch.ps1        # 上传总开关
 │  ├─ render_video.ps1         # 渲染 worker
 │  ├─ upload_video.ps1         # 上传 worker
 │  ├─ render.config.example.psd1
@@ -107,16 +111,48 @@ Copy-Item .\upload.config.example.psd1 .\upload.config.psd1
   .\win_scripts\enqueue_render.ps1 'D:\record\a.mkv'
   ```
 
+### 6. 控制自动入队和上传
+
+两个 Redis 开关默认启用（键缺失或值为 `1`），写 `0` / `false` / `off` 停用：
+
+| 键 | 作用 | 关闭后 |
+| --- | --- | --- |
+| `biliup:plugin-enabled` | OBS 插件总开关 | OBS 仍录制，但停止自动入队；上传端也视为上传停用 |
+| `biliup:upload-enabled` | 上传总开关 | 上传端不消费任务，任务在队列中累积 |
+
+有效上传状态是 `biliup:plugin-enabled AND biliup:upload-enabled`。关闭上传开关不影响录制、手动入队和渲染。
+
+OBS 属性面板还提供本地开关和 profile 选择：
+
+- 本地开关 `Auto enqueue recordings` 与 Redis `biliup:plugin-enabled` 取 AND；本地开关只影响当前 OBS。
+- OBS 从 `X:\record\OBS\source\.biliup\profiles.json` 读取 profile 名单，显示 `用户名 (UID)`；选择 `(uploader default)` 时不写 `profile`。
+- `profiles.json` 由用户手动维护，包含 `defaultProfile` 和 `profiles`；修改后在 OBS 点 `Reload profiles from config` 或重载脚本。
+- 登录状态放在 `X:\record\OBS\source\.biliup\auth\biliup-<UID>.json`，由上传端读取，OBS 不读取 cookie。
+- profile 值是 B 站 UID；Node-RED 更新前只会写入队列，不改变上传账号。
+
+示例见 [`docs/profiles.example.json`](./docs/profiles.example.json)，说明见 [`obs_scripts/README.md`](./obs_scripts/README.md)。
+
+```powershell
+.\win_scripts\plugin_switch.ps1 -Status
+.\win_scripts\plugin_switch.ps1 -Off
+.\win_scripts\upload_switch.ps1 -Status
+.\win_scripts\upload_switch.ps1 -Off
+```
+
+当前生产上传由 NAS 上的 Node-RED `biliup 直接 v2` flow 完成，该 flow 尚未检查开关。Node-RED 更新前，上传开关不会阻止生产上传，插件总开关只能阻止 OBS 新增任务。详见 [`docs/node-red-switches.md`](./docs/node-red-switches.md)。
+
 ## 主要组件
 
 | 组件 | 说明 |
 | --- | --- |
-| `obs_scripts/handle_stop.py` | OBS 停止录制时把最新文件推入 `biliup:render-list` |
+| `obs_scripts/handle_stop.py` | OBS 停止录制时按本地/Redis 开关决定是否入队，可携带 B 站 UID profile |
 | `win_scripts/render_video.ps1` | 取渲染任务，调用 `Invoke-VideoRender` 编码 |
 | `win_scripts/upload_video.ps1` | 取上传任务，调用 `biliup append` |
 | `win_scripts/enqueue_render.ps1` | 手动/拖拽入队 |
+| `win_scripts/plugin_switch.ps1` | 查询/切换插件总开关 `biliup:plugin-enabled` |
+| `win_scripts/upload_switch.ps1` | 查询/切换上传总开关 `biliup:upload-enabled` |
 | `win_scripts/RenderVideo/` | 编码、快速拆分、媒体信息、环境检查 |
-| `win_scripts/PerfectBili.Common/` | 日志、微信通知、Redis CLI 封装 |
+| `win_scripts/PerfectBili.Common/` | 日志、微信通知、Redis CLI 封装、开关读取 |
 
 ## RenderVideo 模块
 
@@ -145,8 +181,10 @@ Test-RenderEnvironment | Format-List
 
 | 键 | 用途 |
 | --- | --- |
-| `biliup:render-list` | 待渲染任务 |
-| `biliup:processing:rendering` | 当前渲染任务 |
+| `biliup:render-list` | 待上传任务（Node-RED direct flow，可带 B 站 UID profile） |
+| `biliup:plugin-enabled` | 插件总开关；关闭时 OBS 不自动入队，上传也视为停用 |
+| `biliup:upload-enabled` | 上传总开关；关闭时上传端不消费任务 |
+| `biliup:processing:rendering` | 当前渲染任务（历史） |
 | `biliup:upload-list` | 待上传任务 |
 | `biliup:processing:uploading` | 当前上传任务 |
 | `biliup:render-failed` | 渲染失败任务 |
@@ -166,6 +204,7 @@ Test-RenderEnvironment | Format-List
 ## 文档
 
 - [架构与数据流](./docs/architecture.md)
+- [Node-RED 开关对接说明](./docs/node-red-switches.md)
 - [RenderVideo 模块设计](./docs/render-video-module.md)
 - [FFmpeg 历史命令](./docs/ffmpeg-notes.md)
 

@@ -13,17 +13,29 @@
 
 .EXAMPLE
     .\enqueue_render.ps1 'D:\record\a.mkv','D:\record\b.mkv' -DryRun
+
+.EXAMPLE
+    .\enqueue_render.ps1 'D:\record\a.mkv' -Profile 123456789
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)]
+    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
     [string[]]$Files,
 
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'render.config.psd1'),
+    [string]$ConfigPath,
+    [string]$Profile,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = Join-Path $PSScriptRoot 'render.config.psd1'
+}
+
+if (-not $Files -or $Files.Count -eq 0) {
+    throw 'No input files specified.'
+}
 
 Import-Module (Join-Path $PSScriptRoot 'PerfectBili.Common\PerfectBili.Common.psd1') -Force
 
@@ -50,15 +62,26 @@ if ($bvid -notmatch '^BV[0-9A-Za-z]+$') {
     throw "Invalid BVID in bvid.txt: $bvid"
 }
 
+$normalizedProfile = $null
+if (-not [string]::IsNullOrWhiteSpace($Profile)) {
+    $normalizedProfile = $Profile.Trim()
+    if (-not (Test-UploadProfileName -Profile $normalizedProfile)) {
+        throw "Invalid Profile '$Profile'. Expected ^[a-z0-9][a-z0-9._-]{0,63}$."
+    }
+}
+
 foreach ($file in $Files) {
     $item = Get-Item -LiteralPath $file -ErrorAction Stop
     if ($item.PSIsContainer) {
         throw "Path is a directory: $file"
     }
 
-    $payload = @{
+    $payload = [ordered]@{
         filename = $item.FullName
         bvid     = $bvid
+    }
+    if ($null -ne $normalizedProfile) {
+        $payload['profile'] = $normalizedProfile
     }
     $json = ConvertTo-Json -Compress -InputObject $payload
 

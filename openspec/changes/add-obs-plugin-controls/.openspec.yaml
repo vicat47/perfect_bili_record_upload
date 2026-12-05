@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-05
+goal: 为 OBS 插件增加本地开关和 profile 选择

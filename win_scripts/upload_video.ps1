@@ -5,8 +5,12 @@
     从 Redis 上传队列取任务，调用 biliup 上传到 Bilibili。
 
 .DESCRIPTION
-    任务格式：{"filename":"2025-08-17_21-35-28.mp4","bvid":"BV..."}
+    任务格式：{"filename":"2025-08-17_21-35-28.mp4","bvid":"BV...","profile":"123456789"}
+    profile 是 B 站 UID；上传端读取共享 profiles.json 的 defaultProfile/白名单，
+    按 biliup-<UID>.json 或本地 Profiles 映射选择 cookie，执行 biliup -u <cookie> append。
     成功/失败都会清理 biliup:processing:uploading；失败任务会进入 biliup:upload-failed。
+    每次 BLPOP 前检查 biliup:plugin-enabled 和 biliup:upload-enabled；
+    任一开关停用时暂停消费，录制、入队和渲染不受影响。
 
     配置文件默认是脚本目录下的 upload.config.psd1。
     首次使用请复制 upload.config.example.psd1 并填写。
@@ -20,10 +24,14 @@
 [CmdletBinding()]
 param(
     [switch]$ValidateOnly,
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'upload.config.psd1')
+    [string]$ConfigPath
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = Join-Path $PSScriptRoot 'upload.config.psd1'
+}
 
 Import-Module (Join-Path $PSScriptRoot 'PerfectBili.Common\PerfectBili.Common.psd1') -Force
 
@@ -78,6 +86,29 @@ else {
 $script:BiliupArgs = @('-l', 'qn', '--limit', '6')
 if ($script:Config.ContainsKey('BiliupArgs') -and $script:Config.BiliupArgs) {
     $script:BiliupArgs = @($script:Config.BiliupArgs)
+}
+
+$script:ConfigDirectory = Split-Path -Parent (Resolve-Path -LiteralPath $ConfigPath).Path
+$script:ProfileConfigPath = ''
+$script:ProfileConfig = $null
+if ($script:Config.ContainsKey('ProfileConfigPath') -and -not [string]::IsNullOrWhiteSpace([string]$script:Config.ProfileConfigPath)) {
+    $script:ProfileConfigPath = [string]$script:Config.ProfileConfigPath
+    if (-not [IO.Path]::IsPathRooted($script:ProfileConfigPath)) {
+        $script:ProfileConfigPath = Join-Path $script:ConfigDirectory $script:ProfileConfigPath
+    }
+    $script:ProfileConfig = Read-BiliupProfileConfig -Path $script:ProfileConfigPath
+    if ($script:ProfileConfig.Loaded) {
+        foreach ($warning in @($script:ProfileConfig.Warnings)) {
+            Write-PipelineLog -Level WARN -Message $warning
+        }
+        Write-PipelineLog "Profile config: $script:ProfileConfigPath (default: $(if ($script:ProfileConfig.DefaultProfile) { $script:ProfileConfig.DefaultProfile } else { 'none' }), profiles: $(@($script:ProfileConfig.ProfileList).Count))"
+    }
+    else {
+        Write-PipelineLog -Level WARN -Message "Profile config unavailable: $($script:ProfileConfig.Error)"
+    }
+}
+else {
+    Write-PipelineLog -Level WARN -Message 'ProfileConfigPath is not configured; global default/whitelist disabled.'
 }
 
 function Resolve-UploadPath {
@@ -139,6 +170,11 @@ function Invoke-UploadTask {
 
     $taskJson = ConvertTo-Json -Compress -InputObject $Task
     $stateSet = $false
+    $resolved = $null
+    $taskProfile = ''
+    if ($Task.PSObject.Properties['profile']) {
+        $taskProfile = [string]$Task.profile
+    }
 
     try {
         if ([string]::IsNullOrWhiteSpace([string]$Task.filename) -or [string]::IsNullOrWhiteSpace([string]$Task.bvid)) {
@@ -151,29 +187,52 @@ function Invoke-UploadTask {
             throw "Upload path is a directory: $filePath"
         }
 
-        $payload = @{
+        $resolved = Resolve-BiliupProfile `
+            -Config $script:Config `
+            -ConfigDirectory $script:ConfigDirectory `
+            -Profile $taskProfile `
+            -ProfileConfig $script:ProfileConfig
+
+        $payload = [ordered]@{
             filename = $Task.filename
             bvid     = $Task.bvid
+        }
+        if ($resolved.Profile) {
+            $payload['profile'] = $resolved.Profile
         }
         $payloadJson = ConvertTo-Json -Compress -InputObject $payload
 
         Set-UploadState -Json $payloadJson
         $stateSet = $true
 
-        Write-PipelineLog "Start uploading: $($Task.filename)"
+        $profileLog = if ($resolved.Profile) {
+            "profile=$($resolved.Profile), cookie=$($resolved.CookieFile)"
+        }
+        else {
+            'legacy biliup default cookie'
+        }
+        Write-PipelineLog "Start uploading: $($Task.filename) ($profileLog)"
 
-        $biliupArgs = @('append') + $script:BiliupArgs + @('--vid', $Task.bvid, $fileItem.FullName)
+        $effectiveBiliupArgs = if ($null -ne $resolved.BiliupArgs) { @($resolved.BiliupArgs) } else { $script:BiliupArgs }
+        $biliupArgs = @()
+        if ($resolved.CookieFile) {
+            $biliupArgs += @('-u', $resolved.CookieFile)
+        }
+        $biliupArgs += @('append') + $effectiveBiliupArgs + @('--vid', $Task.bvid, $fileItem.FullName)
         & $script:BiliupPath @biliupArgs
         if ($LASTEXITCODE -ne 0) {
             throw "biliup failed with exit code $LASTEXITCODE"
         }
 
+        $profileLabel = if ($resolved.Profile) { "（profile: $($resolved.Profile)）" } else { '' }
         Write-PipelineLog "Upload finished: $($Task.filename)"
-        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 上传完毕"
+        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 上传完毕$profileLabel"
     }
     catch {
+        $failureProfile = if ($resolved -and $resolved.Profile) { $resolved.Profile } elseif ($taskProfile) { $taskProfile } else { '' }
+        $profileLabel = if ($failureProfile) { "（profile: $failureProfile）" } else { '' }
         Write-PipelineLog -Level ERROR -Message "Upload failed: $($Task.filename): $($_.Exception.Message)"
-        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 上传失败: $($_.Exception.Message)"
+        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 上传失败${profileLabel}: $($_.Exception.Message)"
         Push-UploadFailure -Json $taskJson
     }
     finally {
@@ -188,6 +247,10 @@ if ($ValidateOnly.IsPresent) {
     Write-PipelineLog "Redis: $($script:Config.RedisHost)"
     Write-PipelineLog "Output: $($script:Config.OutputPath)"
     Write-PipelineLog "Biliup: $script:BiliupPath"
+    Write-PipelineLog "ProfileConfig: $(if ($script:ProfileConfigPath) { $script:ProfileConfigPath } else { '(not configured)' })"
+    if ($script:ProfileConfig) {
+        Write-PipelineLog "ProfileConfig loaded: $($script:ProfileConfig.Loaded), default: $(if ($script:ProfileConfig.DefaultProfile) { $script:ProfileConfig.DefaultProfile } else { 'none' }), profiles: $(@($script:ProfileConfig.ProfileList).Count)"
+    }
 
     if (-not (Get-Command -Name 'redis-cli' -ErrorAction SilentlyContinue)) {
         throw 'redis-cli not found in PATH.'
@@ -203,18 +266,34 @@ if ($ValidateOnly.IsPresent) {
     return
 }
 
+$script:SwitchDisabledLogged = $false
+
 while ($true) {
     try {
-        $result = Invoke-RedisCli -RedisHost $script:Config.RedisHost -Arguments @('BLPOP', 'biliup:upload-list', '0')
+        if (-not (Test-UploadEnabled -RedisHost $script:Config.RedisHost)) {
+            if (-not $script:SwitchDisabledLogged) {
+                Write-PipelineLog -Level WARN -Message '上传开关已停用（biliup:plugin-enabled 或 biliup:upload-enabled），暂停消费上传任务。'
+                $script:SwitchDisabledLogged = $true
+            }
+            Start-Sleep -Seconds 5
+            continue
+        }
+
+        if ($script:SwitchDisabledLogged) {
+            Write-PipelineLog '上传开关已恢复，继续消费上传任务。'
+            $script:SwitchDisabledLogged = $false
+        }
+
+        # 使用 5 秒超时而不是无限阻塞，确保开关关闭后下一轮不再取任务。
+        $result = Invoke-RedisCli -RedisHost $script:Config.RedisHost -Arguments @('BLPOP', 'biliup:upload-list', '5')
     }
     catch {
-        Write-PipelineLog -Level ERROR -Message "Redis BLPOP failed: $($_.Exception.Message)"
+        Write-PipelineLog -Level ERROR -Message "Redis BLPOP or switch check failed: $($_.Exception.Message)"
         Start-Sleep -Seconds 10
         continue
     }
 
     if (-not $result -or @($result).Count -lt 2) {
-        Start-Sleep -Seconds 1
         continue
     }
 

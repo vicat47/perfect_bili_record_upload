@@ -17,20 +17,24 @@ flowchart LR
 
 | 组件 | 作用 |
 | --- | --- |
-| `obs_scripts/handle_stop.py` | OBS 录制停止时把最新录制文件推入 `biliup:render-list` |
+| `obs_scripts/handle_stop.py` | OBS 录制停止时更新 `obs:record`，在本地开关和 Redis 插件开关都启用时把最新录制文件推入 `biliup:render-list`；可在属性面板选择 profile |
 | `win_scripts/enqueue_render.ps1` | 手动/拖拽把文件推入 `biliup:render-list` |
 | `win_scripts/append_render_redis.bat` | 拖拽入口，调用 `enqueue_render.ps1` |
+| `win_scripts/plugin_switch.ps1` | 查询/切换插件总开关 `biliup:plugin-enabled` |
+| `win_scripts/upload_switch.ps1` | 查询/切换上传总开关 `biliup:upload-enabled` |
 | `win_scripts/render_video.ps1` | 历史渲染 worker；当前部署已不使用 |
 | `win_scripts/upload_video.ps1` | 历史上传 worker；旧 `biliup:upload-list` flow 已禁用 |
 | `win_scripts/RenderVideo/` | 纯编码/拆分模块，不依赖 Redis、通知或上传 |
-| `win_scripts/PerfectBili.Common/` | 公共日志、微信通知、Redis CLI 封装、`Add-UploadQueue` 入队 |
+| `win_scripts/PerfectBili.Common/` | 公共日志、微信通知、Redis CLI 封装、开关读取、`Add-UploadQueue` 入队 |
 | Node-RED `biliup 直接 v2` | 从 `biliup:render-list` 取任务，直接 `biliup append` 上传 source/拆分文件 |
 
 ## 队列与状态键
 
 | 键 | 类型 | 说明 |
 | --- | --- | --- |
-| `biliup:render-list` | List | 待直接上传任务，元素为 JSON：`{"filename":"...","bvid":"BV..."}` |
+| `biliup:render-list` | List | 待直接上传任务，元素为 JSON：`{"filename":"...","bvid":"BV..."}`；OBS 可选择性地追加 `profile`（B 站 UID） |
+| `biliup:plugin-enabled` | String | 插件总开关；缺失/`1` 启用，`0`/`false`/`off` 停用。停用时 OBS 不自动入队，上传也视为停用 |
+| `biliup:upload-enabled` | String | 上传总开关；缺失/`1` 启用，`0`/`false`/`off` 停用。停用时上传端不消费任务 |
 | `biliup:processing:rendering` | String | 历史渲染任务状态（保留） |
 | `biliup:upload-list` | List | 旧渲染输出队列，已禁用 |
 | `biliup:processing:uploading` | String | 当前直接上传任务 |
@@ -51,7 +55,43 @@ flowchart LR
 4. 写入 `biliup:processing:uploading`，执行 `biliup append`。
 5. 成功后清理状态；失败时推入 `biliup:upload-failed`。
 
+OBS 属性面板可以选择 `profile` 并写入任务 JSON；当前 Node-RED flow 尚未按 profile 选择上传账号，profile 暂时只是标识，上传账号映射待时间窗口实现。
+
 旧的 `biliup:upload-list` flow 已禁用，不再使用 `/mnt/record/OBS/输出`。
+
+## 插件与上传开关
+
+两个开关都是 Redis String，缺失或 `1` 表示启用，`0` / `false` / `off` 表示停用：
+
+| 开关 | 作用 | 关闭后的行为 |
+| --- | --- | --- |
+| `biliup:plugin-enabled` | OBS 插件总开关 | OBS 仍录制并更新 `obs:record`，但停止自动推入 `biliup:render-list`；上传端也视为上传停用 |
+| `biliup:upload-enabled` | 上传总开关 | 上传端不消费任务，任务在 `biliup:render-list` 累积 |
+
+有效上传状态是 `biliup:plugin-enabled AND biliup:upload-enabled`。上传开关关闭时，录制、手动入队和渲染不受影响。
+
+OBS 属性面板还提供本地开关 `plugin_enabled` 和 profile 选择：
+
+- 自动入队要求本地开关 `plugin_enabled` 和 Redis `biliup:plugin-enabled` 都启用；本地开关只影响当前 OBS，不写入 Redis。
+- OBS 从 `<录制产出目录>\.biliup\profiles.json` 读取 profile 名单；Windows 为 `X:\record\OBS\source\.biliup\profiles.json`，NAS 为 `/mnt/record/OBS/source/.biliup/profiles.json`。
+- 下拉框显示 `用户名 (UID)`，值仍是 UID；选择 `(uploader default)` 时不写 `profile`。
+- `profiles.json` 由用户手动维护，包含 `defaultProfile` 和 `profiles`（`uid`、`name`）；修改后在 OBS 点“Reload profiles from config”或重载脚本。
+- Node-RED 更新前，生产上传仍忽略 profile；仓库内 `upload_video.ps1` 已作为参考实现按 UID 解析 cookie。
+
+全局配置示例见 [`profiles.example.json`](./profiles.example.json)，上传端读取同一份配置的契约见 [`node-red-profile.md`](./node-red-profile.md)。
+
+管理命令：
+
+```powershell
+.\win_scripts\plugin_switch.ps1 -Status
+.\win_scripts\plugin_switch.ps1 -Off
+.\win_scripts\upload_switch.ps1 -Status
+.\win_scripts\upload_switch.ps1 -Off
+```
+
+两个脚本默认读取 `render.config.psd1`，可用 `-RedisHost` / `-RedisPort` / `-RedisDatabase` / `-RedisCliPath` 覆盖，并支持 `-DryRun` 预览写入。
+
+**生产生效前置条件**：当前生产上传由 NAS 上的 Node-RED `biliup 直接 v2` 完成，该 flow 尚未检查这两个键。Node-RED 更新前，`biliup:upload-enabled` 不会阻止生产上传，`biliup:plugin-enabled` 只能阻止 OBS 新增任务，已入队任务仍会被旧 flow 上传。对接契约见 [`node-red-switches.md`](./node-red-switches.md)。
 
 ## 历史渲染流程
 
@@ -71,7 +111,7 @@ flowchart LR
 
 ## 历史上传流程
 
-1. `upload_video.ps1` 从 `biliup:upload-list` `BLPOP` 取任务。
+1. `upload_video.ps1` 先检查插件/上传开关，有效上传停用时等待；启用时从 `biliup:upload-list` `BLPOP` 取任务。
 2. 写入 `biliup:processing:uploading`。
 3. 根据 `upload.config.psd1` 的 `OutputPath` 解析文件，执行：
    `biliup append <BiliupArgs> --vid <bvid> <file>`
@@ -81,8 +121,11 @@ flowchart LR
 ## 配置
 
 - `win_scripts/render.config.psd1`：Redis、输入/输出目录、通知、编码参数。
-- `win_scripts/upload.config.psd1`：Redis、输出目录、通知、biliup 参数。
-- 两个真实配置文件都被 `.gitignore` 忽略；仓库只提交 `*.example.psd1`。
+- `win_scripts/upload.config.psd1`：Redis、输出目录、通知、biliup 参数、`ProfileConfigPath`、cookie 目录和显式 profile 映射。
+- `X:\record\OBS\source\.biliup\profiles.json`：共享 profile 配置，包含 `defaultProfile` 和 UID/显示名列表；由用户手动维护。
+- `X:\record\OBS\source\.biliup\auth\biliup-<UID>.json`：登录 cookie，敏感文件；权限应收紧并排除公开备份。
+- `plugin_switch.ps1` / `upload_switch.ps1` 默认读取 `render.config.psd1`，并支持可选的 `RedisPort` / `RedisDatabase` / `RedisCliPath`。
+- 真实配置、cookie 文件和 `profiles.json` 都不提交仓库；仓库只保留示例。
 - 通知地址是完整 URL，支持 `basic` / `bearer` / `none`。
 - 通知 JSON 统一为 `{ "target": "...", "content": "..." }`；旧上传脚本的 `para` 格式已不再使用。
 

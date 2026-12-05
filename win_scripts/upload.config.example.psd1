@@ -22,4 +22,19 @@
 
     # biliup append 的公共参数；不要在这里重复 --vid
     BiliupArgs   = @('-l', 'qn', '--limit', '6')
+
+    # 共享 profile 配置（手动维护，位于 OBS 录制产出目录）
+    # Windows 默认：X:\record\OBS\source\.biliup\profiles.json
+    ProfileConfigPath = 'X:\record\OBS\source\.biliup\profiles.json'
+
+    # cookie 约定目录：<CookieDirectory>\biliup-<UID>.json
+    CookieDirectory = 'X:\record\OBS\source\.biliup\auth'
+
+    # 可选：特殊账号的显式 cookie 映射，优先于约定目录
+    # Profiles = @{
+    #     '123456789' = @{
+    #         CookieFile = 'X:\path\to\biliup-cookies\cookies.json'
+    #         # BiliupArgs = @('-l', 'qn')
+    #     }
+    # }
 }

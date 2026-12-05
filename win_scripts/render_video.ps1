@@ -28,10 +28,14 @@ param(
     [switch]$noUpload,
     [switch]$noProgress,
     [switch]$ValidateOnly,
-    [string]$ConfigPath = (Join-Path $PSScriptRoot 'render.config.psd1')
+    [string]$ConfigPath
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = Join-Path $PSScriptRoot 'render.config.psd1'
+}
 
 Import-Module (Join-Path $PSScriptRoot 'PerfectBili.Common\PerfectBili.Common.psd1') -Force
 Import-Module (Join-Path $PSScriptRoot 'RenderVideo\RenderVideo.psd1') -Force
@@ -169,6 +173,11 @@ function Invoke-RenderTask {
     $success = $false
     $payloadJson = $null
     $outputName = $null
+    $taskProfile = ''
+    if ($Task.PSObject.Properties['profile']) {
+        $taskProfile = [string]$Task.profile
+    }
+    $profileLabel = if ($taskProfile) { "（profile: $taskProfile）" } else { '' }
 
     try {
         if ([string]::IsNullOrWhiteSpace([string]$Task.filename) -or [string]::IsNullOrWhiteSpace([string]$Task.bvid)) {
@@ -190,9 +199,12 @@ function Invoke-RenderTask {
             $logPath = Join-Path $script:Config.LogDirectory "$baseName.ffmpeg.log"
         }
 
-        $payload = @{
+        $payload = [ordered]@{
             filename = $outputName
             bvid     = $Task.bvid
+        }
+        if ($taskProfile) {
+            $payload['profile'] = $taskProfile
         }
         $payloadJson = ConvertTo-Json -Compress -InputObject $payload
 
@@ -220,11 +232,11 @@ function Invoke-RenderTask {
         $success = $true
 
         Write-PipelineLog "Finished rendering: $outputName ($([math]::Round($result.Elapsed.TotalMinutes, 2)) min, $([math]::Round($result.OutputSizeBytes / 1GB, 2)) GiB)"
-        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 渲染完毕"
+        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 渲染完毕$profileLabel"
     }
     catch {
         Write-PipelineLog -Level ERROR -Message "Render failed: $($Task.filename): $($_.Exception.Message)"
-        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 渲染失败: $($_.Exception.Message)"
+        Send-PipelineNotification -Config $script:Config -Content "$($Task.filename) 渲染失败${profileLabel}: $($_.Exception.Message)"
         Push-RenderFailure -Json $taskJson
     }
     finally {

@@ -14,6 +14,11 @@
     # Redis
     RedisHost    = 'your.redis.host'
 
+    # 可选：非默认 Redis 连接参数；plugin_switch.ps1 / upload_switch.ps1 会读取这些值
+    # RedisPort     = 6379
+    # RedisDatabase = 0
+    # RedisCliPath  = 'redis-cli'
+
     # OBS 录制文件目录；队列里的相对 filename 会拼接在这里
     InputPath    = 'X:\path\to\obs\recordings'
 
