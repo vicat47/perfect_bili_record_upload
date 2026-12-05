@@ -48,7 +48,7 @@ NAS:     /mnt/record/OBS/source/.biliup/profiles.json
 
 BVID 有显式绑定（`bvidProfiles`）时，OBS 会强制使用绑定 UID：
 
-- 输入/粘贴已绑定 BVID 后，`Upload profile` 自动切换到绑定 UID，并写回 OBS 设置。
+- 输入/粘贴已绑定 BVID 后，`Upload profile` / `上传账号` 自动切换到绑定 UID，并写回 OBS 设置。
 - 用户在下拉框选择其他 profile 时，会立即纠正回绑定 UID，并在 OBS 日志记录原选择。
 - 停止录制时再校验一次；如果当前 profile 仍与绑定不一致，只更新 `obs:record=stop`，**不向 `biliup:render-list` 入队**，日志记录 BVID、绑定 UID 和当前 UID。
 - BVID 未绑定：保留当前 profile 选择并允许入队，由上传端调用 B 站 view API 校验 `owner.mid`。
@@ -58,15 +58,25 @@ OBS 只做本地绑定和入队拦截；未绑定 BVID 的 API 校验、cookie �
 
 登录状态放在 `.biliup\auth\biliup-<UID>.json`，由上传端读取；OBS 不读取 cookie。`auth` 子目录需要收紧 ACL、排除公开备份，并排除录制目录清理。
 
+## 配置页语言（i18n）
+
+配置页标签自动跟随 OBS 当前界面语言：
+
+- `zh-*`：显示简体中文。
+- 其他 locale 或读取 locale 失败：显示英文。
+- 不增加语言选择属性，语言不写入脚本设置，也不进入队列 JSON。
+- 静态标签和上传账号下拉框中的 `(uploader default)`、带名称默认账号、`not in config` 提示都会翻译。
+- OBS 切换界面语言后，如果已打开的属性页没有立即刷新，重新打开脚本属性或重载脚本即可；队列、Redis 键和 BVID/profile 绑定行为不受影响。
+
 ## 属性面板
 
 | 属性 | 说明 |
 | --- | --- |
-| `BVID will be upload` | 目标 BVID，写入队列的 `bvid` |
-| `Auto enqueue recordings` | 本地自动入队开关，默认开启；与 Redis `biliup:plugin-enabled` 取 AND |
-| `Upload profile` | 从全局配置生成，显示 `用户名 (UID)`；包含 `(uploader default)` |
-| `Reload profiles from config` | 重新读取 `profiles.json`，不改变当前 UID；新绑定在下次 BVID 变化时自动切换，停止录制时仍不一致会阻止入队 |
-| `redis host` / `redis port` / `redis database` | 队列所在 Redis |
+| `BVID to upload` / `要上传的 BVID` | 目标 BVID，写入队列的 `bvid` |
+| `Auto enqueue recordings` / `自动入队录制` | 本地自动入队开关，默认开启；与 Redis `biliup:plugin-enabled` 取 AND |
+| `Upload profile` / `上传账号` | 从全局配置生成，显示 `用户名 (UID)`；包含 `(uploader default)` / `（上传端默认账号）` |
+| `Reload profiles from config` / `从配置重新加载账号` | 重新读取 `profiles.json`，不改变当前 UID；新绑定在下次 BVID 变化时自动切换，停止录制时仍不一致会阻止入队 |
+| `Redis host` / `Redis port` / `Redis database`（中文：`Redis 主机` / `Redis 端口` / `Redis 数据库`） | 队列所在 Redis |
 
 如果当前选择的 UID 已从 `profiles.json` 移除，下拉框会保留 `UID (not in config)`，不会自动切换到其他账号。
 

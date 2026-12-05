@@ -48,11 +48,12 @@
 - 实际部署文件：`D:\Documents\Code\python\obsscript\handle_stop.py`
 - 修改仓库文件后，必须复制到部署目录并在 OBS 中重载脚本，否则线上 OBS 仍运行旧逻辑。
 - OBS 属性面板当前包含：
-  - `BVID will be upload`
-  - `Auto enqueue recordings`（本地自动入队开关）
-  - `Upload profile`（从 `profiles.json` 生成的下拉框）
-  - `Reload profiles from config`
-  - `redis host` / `redis port` / `redis database`
+  - `BVID to upload` / `要上传的 BVID`
+  - `Auto enqueue recordings` / `自动入队录制`（本地自动入队开关）
+  - `Upload profile` / `上传账号`（从 `profiles.json` 生成的下拉框）
+  - `Reload profiles from config` / `从配置重新加载账号`
+  - `Redis host` / `Redis port` / `Redis database`（中文：`Redis 主机` / `Redis 端口` / `Redis 数据库`）
+- 配置页自动跟随 OBS 界面语言：`zh-*` 显示简体中文，其他或读取失败显示英文；不增加语言选择属性，语言不进入队列或脚本设置。
 - 本地开关 `plugin_enabled` 与 Redis `biliup:plugin-enabled` 取 AND；本地开关只影响当前 OBS。
 - 本地或 Redis 开关停用时，OBS 仍更新 `obs:record=stop`，但不自动入队。
 - 选择 profile 时，队列 JSON 增加可选 `profile`；选择空值时省略。
@@ -181,3 +182,4 @@ OBS 行为：
 - 2026-12-05：确认全局配置中心位于 `X:\record\OBS\source\.biliup\profiles.json`，手动维护，替换 OBS 手动名单，`defaultProfile` 放全局。
 - 2026-12-05：创建 `.biliup\auth`，写入 `biliup-3465585.json`（vicat_47，默认）和 `biliup-6499366.json`（四野八重樱）；`profiles.json` 已写入实际 UID/显示名。
 - 2026-12-05：实现 `bvidProfiles` 绑定：OBS 自动切换/阻止不匹配，`PerfectBili.Common` 增加绑定解析和 `Get-BiliupBvidOwner`，`upload_video.ps1` 对未绑定 BVID 调用 view API 并失败关闭；`profiles.json` 增加空 `bvidProfiles`，等待用户填写实际 BVID。
+- 2026-12-06：OBS 配置页增加自动 i18n：根据 `obs_get_locale()` 显示中文/英文，翻译静态标签和上传账号下拉项；不增加语言设置，队列和绑定行为不变。代码已更新，部署目录需在用户确认后重载。

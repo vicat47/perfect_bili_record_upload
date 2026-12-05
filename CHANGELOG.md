@@ -1,3 +1,11 @@
+# 20261206
+
+- OBS `handle_stop.py` 配置页增加自动 i18n：通过 `obs_get_locale()` 跟随 OBS 界面语言，`zh-*` 显示简体中文，其他或读取失败回退英文。
+- 翻译配置页静态标签（BVID、自动入队、上传账号、重新加载、Redis host/port/database）和上传账号下拉框的默认账号/未配置账号提示；不增加语言选择设置。
+- OBS 切换语言后可重新打开脚本属性或重载脚本；队列 JSON、Redis 键和 BVID/profile 绑定行为不变。
+- 扩展 OBS stub 测试覆盖中英文标签、未知 locale 回退、语言切换刷新和队列 JSON 不变。
+- 更新 `obs_scripts/README.md`、`MEMORY.md` 和 `docs/architecture.md` 的配置页说明。
+
 # 20261205
 
 - `profiles.json` 新增可选 `bvidProfiles`（BVID -> UID）：BVID 必须匹配 `^BV[0-9A-Za-z]+$`（区分大小写），UID 必须在 `profiles` 中；非法键、未知 UID、重复键忽略并记录日志。

@@ -22,12 +22,42 @@ upload_profile = ''
 profile_list_prop = None
 profile_config = {'defaultProfile': '', 'profiles': [], 'bvidProfiles': {}}
 profile_config_path = ''
+property_handles = {}
 PLUGIN_SWITCH_KEY = 'biliup:plugin-enabled'
 DISABLED_SWITCH_VALUES = {'0', 'false', 'off'}
 PROFILE_PATTERN = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
 BVID_PATTERN = re.compile(r'^BV[0-9A-Za-z]+$')
 PROFILE_CONFIG_DIRECTORY = '.biliup'
 PROFILE_CONFIG_FILENAME = 'profiles.json'
+LANGUAGE_ZH = 'zh-CN'
+LANGUAGE_EN = 'en-US'
+current_language = LANGUAGE_EN
+TRANSLATIONS = {
+    LANGUAGE_EN: {
+        'bvid': 'BVID to upload',
+        'auto_enqueue': 'Auto enqueue recordings',
+        'upload_profile': 'Upload profile',
+        'reload_profiles': 'Reload profiles from config',
+        'redis_host': 'Redis host',
+        'redis_port': 'Redis port',
+        'redis_database': 'Redis database',
+        'uploader_default': '(uploader default)',
+        'uploader_default_named': '(uploader default: {name})',
+        'not_in_config': '{uid} (not in config)',
+    },
+    LANGUAGE_ZH: {
+        'bvid': '要上传的 BVID',
+        'auto_enqueue': '自动入队录制',
+        'upload_profile': '上传账号',
+        'reload_profiles': '从配置重新加载账号',
+        'redis_host': 'Redis 主机',
+        'redis_port': 'Redis 端口',
+        'redis_database': 'Redis 数据库',
+        'uploader_default': '（上传端默认账号）',
+        'uploader_default_named': '（上传端默认账号：{name}）',
+        'not_in_config': '{uid}（不在配置中）',
+    },
+}
 
 
 class _DuplicateKeyRecorder:
@@ -68,6 +98,55 @@ def normalize_profile(value):
         print(f'[handle_stop] invalid profile {name!r}; ignored')
         return ''
     return name
+
+
+def get_obs_language():
+    '''根据 OBS 当前 locale 选择配置页语言；失败或未知时回退英文。'''
+    try:
+        locale = S.obs_get_locale()
+    except Exception as exc:
+        print(f'[handle_stop] read OBS locale failed: {exc}')
+        return LANGUAGE_EN
+    if isinstance(locale, bytes):
+        locale = locale.decode('utf-8', errors='replace')
+    normalized = str(locale or '').strip().lower()
+    if normalized.startswith('zh'):
+        return LANGUAGE_ZH
+    return LANGUAGE_EN
+
+
+def set_current_language():
+    '''刷新配置页语言，返回语言是否发生变化。'''
+    global current_language
+    language = get_obs_language()
+    changed = language != current_language
+    current_language = language
+    return changed
+
+
+def translate(key, **kwargs):
+    '''按当前 OBS 语言取配置页文案；缺失键回退英文。'''
+    table = TRANSLATIONS.get(current_language, TRANSLATIONS[LANGUAGE_EN])
+    text = table.get(key)
+    if text is None:
+        text = TRANSLATIONS[LANGUAGE_EN].get(key, key)
+    if kwargs:
+        try:
+            return text.format(**kwargs)
+        except (KeyError, ValueError):
+            return text
+    return text
+
+
+def update_property_labels():
+    '''语言变化时更新已创建的配置项标签。'''
+    for key, prop in property_handles.items():
+        if prop is None:
+            continue
+        try:
+            S.obs_property_set_description(prop, translate(key))
+        except Exception as exc:
+            print(f'[handle_stop] update property label {key} failed: {exc}')
 
 
 def get_profile_config_path():
@@ -207,7 +286,7 @@ def populate_profile_list(selected):
         if item['uid'] == default_uid:
             default_name = item['name']
             break
-    default_label = f'(uploader default: {default_name})' if default_name else '(uploader default)'
+    default_label = translate('uploader_default_named', name=default_name) if default_name else translate('uploader_default')
     S.obs_property_list_add_string(profile_list_prop, default_label, '')
     known_uids = set()
     for item in profile_config.get('profiles', []):
@@ -217,7 +296,7 @@ def populate_profile_list(selected):
         S.obs_property_list_add_string(profile_list_prop, label, uid)
         known_uids.add(uid)
     if selected and selected not in known_uids:
-        S.obs_property_list_add_string(profile_list_prop, f'{selected} (not in config)', selected)
+        S.obs_property_list_add_string(profile_list_prop, translate('not_in_config', uid=selected), selected)
 
 
 def profile_list_contains(value):
@@ -349,6 +428,7 @@ def script_load(settings):
     global redis_config
     print("0 script loaded")
     S.obs_frontend_add_event_callback(on_load)
+    set_current_language()
     # 启动时读取属性
     bvid = normalize_bvid(S.obs_data_get_string(settings, "bvid"))
     local_plugin_enabled = S.obs_data_get_bool(settings, "plugin_enabled")
@@ -364,7 +444,7 @@ def script_load(settings):
     redis_config['host'] = S.obs_data_get_string(settings, "redis_host")
     redis_config['port'] = S.obs_data_get_int(settings, "redis_port")
     redis_config['database'] = S.obs_data_get_int(settings, "redis_database")
-    print(f"loaded config bvid={ bvid }, local_plugin_enabled={ local_plugin_enabled }, profile_config={ profile_config_path }, upload_profile={ upload_profile }, redis_config={ str(redis_config) }")
+    print(f"loaded config bvid={ bvid }, local_plugin_enabled={ local_plugin_enabled }, language={ current_language }, profile_config={ profile_config_path }, upload_profile={ upload_profile }, redis_config={ str(redis_config) }")
     handle_rec_pause()
     handle_rec_stop()
     redis.StrictRedis(host=redis_config['host'], port=redis_config['port'], db=redis_config['database']).set('obs:status', 'load')
@@ -375,6 +455,7 @@ def script_update(settings):
     global local_plugin_enabled
     global upload_profile
     global redis_config
+    language_changed = set_current_language()
     bvid_changed = S.obs_data_get_string(settings, "bvid")
     redis_host_changed = S.obs_data_get_string(settings, "redis_host")
     redis_port_changed = S.obs_data_get_int(settings, "redis_port")
@@ -386,7 +467,9 @@ def script_update(settings):
         S.obs_data_set_string(settings, "upload_profile", upload_profile)
     bvid = normalize_bvid(bvid_changed)
     apply_bvid_binding(settings)
-    if not profile_list_contains(upload_profile or ''):
+    if language_changed:
+        update_property_labels()
+    if language_changed or not profile_list_contains(upload_profile or ''):
         populate_profile_list(upload_profile)
     if upload_profile:
         S.obs_data_set_string(settings, "upload_profile", upload_profile)
@@ -398,6 +481,7 @@ def script_update(settings):
 def refresh_config(props, prop, settings):
     global bvid
     global local_plugin_enabled
+    language_changed = set_current_language()
     bvid_changed = S.obs_data_get_string(settings, "bvid")
     redis_host_changed = S.obs_data_get_string(settings, "redis_host")
     redis_port_changed = S.obs_data_get_int(settings, "redis_port")
@@ -405,7 +489,9 @@ def refresh_config(props, prop, settings):
     local_plugin_enabled = S.obs_data_get_bool(settings, "plugin_enabled")
     bvid = normalize_bvid(bvid_changed)
     apply_bvid_binding(settings)
-    if not profile_list_contains(upload_profile or ''):
+    if language_changed:
+        update_property_labels()
+    if language_changed or not profile_list_contains(upload_profile or ''):
         populate_profile_list(upload_profile)
     if redis_host_changed != '': redis_config['host'] = redis_host_changed
     if redis_port_changed != '': redis_config['port'] = redis_port_changed
@@ -434,31 +520,42 @@ def refresh_profiles_clicked(props, prop):
 
 def script_properties():
     global profile_list_prop
+    set_current_language()
+    property_handles.clear()
     if not profile_config_path:
         load_profile_config()
     props = S.obs_properties_create()
     upload_bvid_input = S.obs_properties_add_text(
-        props, "bvid", "BVID will be upload", S.OBS_TEXT_DEFAULT
+        props, "bvid", translate('bvid'), S.OBS_TEXT_DEFAULT
     )
     local_plugin_input = S.obs_properties_add_bool(
-        props, "plugin_enabled", "Auto enqueue recordings"
+        props, "plugin_enabled", translate('auto_enqueue')
     )
     profile_list_prop = S.obs_properties_add_list(
-        props, "upload_profile", "Upload profile", S.OBS_COMBO_TYPE_LIST, S.OBS_COMBO_FORMAT_STRING
+        props, "upload_profile", translate('upload_profile'), S.OBS_COMBO_TYPE_LIST, S.OBS_COMBO_FORMAT_STRING
     )
     populate_profile_list(upload_profile)
-    S.obs_properties_add_button(
-        props, "refresh_profiles", "Reload profiles from config", refresh_profiles_clicked
+    refresh_button = S.obs_properties_add_button(
+        props, "refresh_profiles", translate('reload_profiles'), refresh_profiles_clicked
     )
     redis_host_input = S.obs_properties_add_text(
-        props, "redis_host", "redis host", S.OBS_TEXT_DEFAULT
+        props, "redis_host", translate('redis_host'), S.OBS_TEXT_DEFAULT
     )
     redis_port_input = S.obs_properties_add_int(
-        props, "redis_port", "redis port", 1000, 65535, 1
+        props, "redis_port", translate('redis_port'), 1000, 65535, 1
     )
     redis_database_input = S.obs_properties_add_int(
-        props, "redis_database", "redis database", 0, 16, 1
+        props, "redis_database", translate('redis_database'), 0, 16, 1
     )
+    property_handles.update({
+        'bvid': upload_bvid_input,
+        'auto_enqueue': local_plugin_input,
+        'upload_profile': profile_list_prop,
+        'reload_profiles': refresh_button,
+        'redis_host': redis_host_input,
+        'redis_port': redis_port_input,
+        'redis_database': redis_database_input,
+    })
     S.obs_property_set_modified_callback(upload_bvid_input, refresh_config)
     S.obs_property_set_modified_callback(local_plugin_input, refresh_config)
     S.obs_property_set_modified_callback(profile_list_prop, refresh_profile_selection)
@@ -471,6 +568,7 @@ def script_properties():
 def script_unload():
     global profile_list_prop
     profile_list_prop = None
+    property_handles.clear()
 
 
 def script_defaults(settings):

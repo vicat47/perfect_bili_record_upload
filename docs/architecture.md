@@ -79,6 +79,7 @@ OBS 属性面板还提供本地开关 `plugin_enabled` 和 profile 选择：
 - 下拉框显示 `用户名 (UID)`，值仍是 UID；选择 `(uploader default)` 时不写 `profile`。
 - `profiles.json` 由用户手动维护，包含 `defaultProfile`、`profiles`（`uid`、`name`）和可选的 `bvidProfiles`（`BVID -> UID`）；修改后在 OBS 点“Reload profiles from config”或重载脚本。
 - `bvidProfiles` 的 BVID 必须匹配 `^BV[0-9A-Za-z]+$`（区分大小写），UID 必须存在于 `profiles`；非法键、未知 UID、重复键忽略并记录日志。
+- OBS 配置页自动跟随 OBS 界面语言：`zh-*` 显示简体中文，其他或读取失败显示英文；语言只影响标签显示，不影响队列和绑定。
 - Node-RED 更新前，生产上传仍忽略 profile 和 `bvidProfiles`；仓库内 `upload_video.ps1` 已作为参考实现按 UID 解析 cookie，并对未绑定 BVID 调用 view API。
 
 全局配置示例见 [`profiles.example.json`](./profiles.example.json)，上传端读取同一份配置的契约见 [`node-red-profile.md`](./node-red-profile.md)。

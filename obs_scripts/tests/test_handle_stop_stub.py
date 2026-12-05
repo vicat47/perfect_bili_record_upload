@@ -54,6 +54,21 @@ class FakeRedisModule(types.ModuleType):
         return instance
 
 
+class FakeProperty:
+    def __init__(self, name, label, prop_type):
+        self.name = name
+        self.label = label
+        self.type = prop_type
+        self.items = []
+        self.modified_callback = None
+        self.button_callback = None
+
+
+class FakeProperties:
+    def __init__(self):
+        self.items = []
+
+
 class FakeObsPython(types.ModuleType):
     OBS_TEXT_DEFAULT = 0
     OBS_COMBO_TYPE_LIST = 0
@@ -63,6 +78,14 @@ class FakeObsPython(types.ModuleType):
         super().__init__('obspython')
         self.set_calls = []
         self.signal_handlers = {}
+        self.locale = 'en-US'
+        self.properties = {}
+        self.last_properties = None
+
+    def obs_get_locale(self):
+        if isinstance(self.locale, Exception):
+            raise self.locale
+        return self.locale
 
     def obs_data_get_string(self, settings, key):
         return str(settings.get(key, ''))
@@ -99,37 +122,50 @@ class FakeObsPython(types.ModuleType):
         self.signal_handlers[name] = callback
 
     def obs_properties_create(self):
-        return object()
+        self.properties = {}
+        self.last_properties = FakeProperties()
+        return self.last_properties
+
+    def _add_property(self, props, name, label, prop_type):
+        prop = FakeProperty(name, label, prop_type)
+        props.items.append(prop)
+        self.properties[name] = prop
+        return prop
 
     def obs_properties_add_text(self, props, name, label, text_type):
-        return object()
+        return self._add_property(props, name, label, 'text')
 
     def obs_properties_add_bool(self, props, name, label):
-        return object()
+        return self._add_property(props, name, label, 'bool')
 
     def obs_properties_add_list(self, props, name, label, list_type, format_type):
-        return object()
+        return self._add_property(props, name, label, 'list')
 
     def obs_properties_add_button(self, props, name, label, callback):
-        return object()
+        prop = self._add_property(props, name, label, 'button')
+        prop.button_callback = callback
+        return prop
 
     def obs_properties_add_int(self, props, name, label, minimum, maximum, step):
-        return object()
+        return self._add_property(props, name, label, 'int')
 
     def obs_property_set_modified_callback(self, prop, callback):
-        pass
+        prop.modified_callback = callback
+
+    def obs_property_set_description(self, prop, description):
+        prop.label = description
 
     def obs_property_list_clear(self, prop):
-        pass
+        prop.items = []
 
     def obs_property_list_add_string(self, prop, label, value):
-        pass
+        prop.items.append((label, value))
 
     def obs_property_list_item_count(self, prop):
-        return 0
+        return len(prop.items)
 
     def obs_property_list_item_string(self, prop, index):
-        return ''
+        return prop.items[index][1]
 
 
 def load_handle_stop(rec_path):
@@ -205,6 +241,114 @@ class HandleStopStubTests(unittest.TestCase):
                 'BV1bound': '3465585',
             },
         }
+
+    def build_properties(self, locale):
+        self.obs.locale = locale
+        _, _ = self.capture(self.module.script_properties)
+        return self.obs.properties
+
+    def test_english_property_labels(self):
+        self.write_profiles(self.base_profiles())
+        self.settings['upload_profile'] = '9999999'
+        _, _ = self.capture(self.module.script_load, self.settings)
+
+        props = self.build_properties('en-US')
+
+        self.assertEqual(props['bvid'].label, 'BVID to upload')
+        self.assertEqual(props['plugin_enabled'].label, 'Auto enqueue recordings')
+        self.assertEqual(props['upload_profile'].label, 'Upload profile')
+        self.assertEqual(props['refresh_profiles'].label, 'Reload profiles from config')
+        self.assertEqual(props['redis_host'].label, 'Redis host')
+        self.assertEqual(props['redis_port'].label, 'Redis port')
+        self.assertEqual(props['redis_database'].label, 'Redis database')
+        self.assertEqual(props['upload_profile'].items[0], ('(uploader default: primary)', ''))
+        self.assertIn(('9999999 (not in config)', '9999999'), props['upload_profile'].items)
+        self.assertEqual(props['bvid'].name, 'bvid')
+        self.assertEqual(props['plugin_enabled'].name, 'plugin_enabled')
+
+    def test_chinese_property_labels(self):
+        self.write_profiles(self.base_profiles())
+
+        props = self.build_properties('zh-CN')
+
+        self.assertEqual(props['bvid'].label, '要上传的 BVID')
+        self.assertEqual(props['plugin_enabled'].label, '自动入队录制')
+        self.assertEqual(props['upload_profile'].label, '上传账号')
+        self.assertEqual(props['refresh_profiles'].label, '从配置重新加载账号')
+        self.assertEqual(props['redis_host'].label, 'Redis 主机')
+        self.assertEqual(props['redis_port'].label, 'Redis 端口')
+        self.assertEqual(props['redis_database'].label, 'Redis 数据库')
+        self.assertEqual(props['upload_profile'].items[0], ('（上传端默认账号：primary）', ''))
+        self.assertEqual(props['bvid'].name, 'bvid')
+
+    def test_unknown_locale_falls_back_to_english(self):
+        self.write_profiles(self.base_profiles())
+
+        props = self.build_properties('fr-FR')
+
+        self.assertEqual(props['bvid'].label, 'BVID to upload')
+
+    def test_locale_error_falls_back_to_english(self):
+        self.write_profiles(self.base_profiles())
+        self.obs.locale = RuntimeError('boom')
+
+        _, output = self.capture(self.module.script_properties)
+
+        self.assertEqual(self.obs.properties['bvid'].label, 'BVID to upload')
+        self.assertIn('read OBS locale failed', output)
+
+    def test_language_change_updates_labels_and_profile_list(self):
+        self.write_profiles(self.base_profiles())
+        self.obs.locale = 'en-US'
+        _, _ = self.capture(self.module.script_load, self.settings)
+        self.module.script_properties()
+        props = self.obs.properties
+        self.assertEqual(props['bvid'].label, 'BVID to upload')
+        self.assertEqual(props['upload_profile'].items[0], ('(uploader default: primary)', ''))
+
+        self.obs.locale = 'zh-CN'
+        _, _ = self.capture(self.module.script_update, self.settings)
+
+        self.assertEqual(props['bvid'].label, '要上传的 BVID')
+        self.assertEqual(props['upload_profile'].label, '上传账号')
+        self.assertEqual(props['upload_profile'].items[0], ('（上传端默认账号：primary）', ''))
+
+    def test_not_in_config_label_translated(self):
+        self.write_profiles(self.base_profiles())
+        self.settings['upload_profile'] = '9999999'
+        self.obs.locale = 'zh-CN'
+        _, _ = self.capture(self.module.script_load, self.settings)
+
+        self.module.script_properties()
+
+        items = self.obs.properties['upload_profile'].items
+        self.assertIn(('9999999（不在配置中）', '9999999'), items)
+
+    def test_translate_uses_current_language(self):
+        self.module.current_language = 'zh-CN'
+        self.assertEqual(self.module.translate('bvid'), '要上传的 BVID')
+        self.assertEqual(self.module.translate('missing_key'), 'missing_key')
+
+        self.module.current_language = 'en-US'
+        self.assertEqual(self.module.translate('bvid'), 'BVID to upload')
+
+    def test_queue_payload_unchanged_in_chinese(self):
+        profiles = self.base_profiles()
+        profiles['bvidProfiles'] = {}
+        self.write_profiles(profiles)
+        (self.rec_path / 'rec.mkv').write_bytes(b'stub')
+        self.obs.locale = 'zh-CN'
+        self.settings['bvid'] = 'BV1free'
+        self.settings['upload_profile'] = '6499366'
+        _, _ = self.capture(self.module.script_load, self.settings)
+
+        _, _ = self.capture(self.module.rec_stop_callback, None)
+
+        redis = self.redis_module.instances[-1]
+        payload = json.loads(redis.rpush_calls[0][1])
+        self.assertEqual(set(payload.keys()), {'filename', 'bvid', 'profile'})
+        self.assertEqual(payload['bvid'], 'BV1free')
+        self.assertEqual(payload['profile'], '6499366')
 
     def test_bound_bvid_switches_profile_on_load(self):
         self.write_profiles(self.base_profiles())
