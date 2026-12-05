@@ -16,7 +16,7 @@
 Import-Module .\PerfectBili.Common\PerfectBili.Common.psd1
 
 Split-Video -InputPath .\a.mkv -TimePoint 10:00, 20:00 |
-    Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 192.168.31.40
+    Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 127.0.0.1
 ```
 
 `Add-UploadQueue` 默认 `-QueueKey biliup:render-list`、`-FileNameStyle Leaf`；NAS 上的 Node-RED 上传流程只接受文件名，不接受 `X:\...` 绝对路径。

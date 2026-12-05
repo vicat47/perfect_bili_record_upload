@@ -191,7 +191,19 @@ function Invoke-UploadTask {
             -Config $script:Config `
             -ConfigDirectory $script:ConfigDirectory `
             -Profile $taskProfile `
-            -ProfileConfig $script:ProfileConfig
+            -ProfileConfig $script:ProfileConfig `
+            -Bvid $Task.bvid
+
+        if (-not $resolved.BvidBound) {
+            if ([string]::IsNullOrWhiteSpace([string]$resolved.Profile)) {
+                throw "BVID '$($Task.bvid)' has no effective profile; refusing to use biliup default cookie."
+            }
+            $ownerMid = Get-BiliupBvidOwner -Bvid $Task.bvid -CookieFile $resolved.CookieFile
+            if ([string]$ownerMid -ne [string]$resolved.Profile) {
+                throw "BVID '$($Task.bvid)' owner is '$ownerMid', but effective profile is '$($resolved.Profile)'."
+            }
+            Write-PipelineLog "BVID owner check passed: $($Task.bvid) -> $($resolved.Profile)"
+        }
 
         $payload = [ordered]@{
             filename = $Task.filename
@@ -249,7 +261,7 @@ if ($ValidateOnly.IsPresent) {
     Write-PipelineLog "Biliup: $script:BiliupPath"
     Write-PipelineLog "ProfileConfig: $(if ($script:ProfileConfigPath) { $script:ProfileConfigPath } else { '(not configured)' })"
     if ($script:ProfileConfig) {
-        Write-PipelineLog "ProfileConfig loaded: $($script:ProfileConfig.Loaded), default: $(if ($script:ProfileConfig.DefaultProfile) { $script:ProfileConfig.DefaultProfile } else { 'none' }), profiles: $(@($script:ProfileConfig.ProfileList).Count)"
+        Write-PipelineLog "ProfileConfig loaded: $($script:ProfileConfig.Loaded), default: $(if ($script:ProfileConfig.DefaultProfile) { $script:ProfileConfig.DefaultProfile } else { 'none' }), profiles: $(@($script:ProfileConfig.ProfileList).Count), bvid bindings: $(@($script:ProfileConfig.BvidProfiles.Keys).Count)"
     }
 
     if (-not (Get-Command -Name 'redis-cli' -ErrorAction SilentlyContinue)) {

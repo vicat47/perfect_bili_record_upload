@@ -1,5 +1,11 @@
 # 20261205
 
+- `profiles.json` 新增可选 `bvidProfiles`（BVID -> UID）：BVID 必须匹配 `^BV[0-9A-Za-z]+$`（区分大小写），UID 必须在 `profiles` 中；非法键、未知 UID、重复键忽略并记录日志。
+- OBS `handle_stop.py` 加载 `bvidProfiles`：已绑定 BVID 自动切换 `upload_profile`，手选不匹配时纠正；停止录制仍不匹配时只更新 `obs:record=stop`，不自动入队并记录 BVID、绑定 UID、当前 UID。BVID 可清空，不再残留旧绑定。
+- `PerfectBili.Common` 1.1.6：`Read-BiliupProfileConfig` 返回并校验 `BvidProfiles`；`Resolve-BiliupProfile` 增加 `-Bvid`、绑定优先、任务 profile 不一致或 BVID 无 effective profile 时抛错，返回对象增加 `BvidBound`；新增 `Get-BiliupBvidOwner` 调用 B 站 view API 校验 `data.owner.mid`，支持可选 cookie 和 PowerShell 5.1 TLS 1.2。
+- `upload_video.ps1` 传入任务 BVID；未绑定 BVID 在设置 processing 和调用 biliup 前调用 `Get-BiliupBvidOwner`，owner 不一致、API 失败或无 effective profile 时保留原始任务 JSON 并推入 `biliup:upload-failed`。
+- 新增 `obs_scripts/tests/test_handle_stop_stub.py`，覆盖绑定命中、手选纠正、停止阻止、未绑定允许、清空 BVID 和非法/重复映射。
+- 更新 `docs/profiles.example.json`、OBS/Windows README、架构文档和 Node-RED 对接说明；Node-RED flow 本体未修改，生产直接上传在 flow 更新前仍不校验 BVID/profile。
 - 新增插件总开关 `biliup:plugin-enabled`：`handle_stop.py` 在录制停止时检查开关，停用或读取失败时不自动入队；关闭插件总开关时上传端也视为上传停用。
 - 新增上传总开关 `biliup:upload-enabled`：上传端在每次 `BLPOP` 前检查有效上传状态，停用时不消费任务；有效状态为插件总开关 AND 上传总开关。
 - 新增 `win_scripts/plugin_switch.ps1` 和 `win_scripts/upload_switch.ps1`，默认 `-Status`，支持 `-On` / `-Off`、Redis 连接覆盖和 `-DryRun`。

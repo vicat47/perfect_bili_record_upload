@@ -227,7 +227,7 @@ function Get-PluginSwitchState {
         0、false、off（不区分大小写，忽略首尾空白）表示停用。
 
     .EXAMPLE
-        Get-PluginSwitchState -RedisHost 192.168.31.40 | Format-List
+        Get-PluginSwitchState -RedisHost 127.0.0.1 | Format-List
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -295,7 +295,7 @@ function Get-UploadSwitchState {
         返回对象的 Enabled 才为 true。
 
     .EXAMPLE
-        Get-UploadSwitchState -RedisHost 192.168.31.40 | Format-List
+        Get-UploadSwitchState -RedisHost 127.0.0.1 | Format-List
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -392,6 +392,96 @@ function Test-UploadProfileName {
     return ($Profile.Trim() -cmatch '^[a-z0-9][a-z0-9._-]{0,63}$')
 }
 
+function Get-JsonDuplicateKeyNames {
+    <#
+    .SYNOPSIS
+        扫描 JSON 文本中的重复对象键。
+
+    .DESCRIPTION
+        ConvertFrom-Json 会静默保留重复键的最后一个值；这里在解析前做一次
+        轻量扫描，返回重复键名用于警告。只识别对象键，忽略字符串内容。
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Json
+    )
+
+    $duplicates = [System.Collections.Generic.List[string]]::new()
+    $containers = [System.Collections.Generic.Stack[object]]::new()
+    $index = 0
+    $length = $Json.Length
+    while ($index -lt $length) {
+        $character = $Json[$index]
+        if ($character -eq [char]'{') {
+            $containers.Push([pscustomobject]@{
+                    Type = 'Object'
+                    Keys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+                })
+            $index++
+            continue
+        }
+        if ($character -eq [char]'[') {
+            $containers.Push([pscustomobject]@{
+                    Type = 'Array'
+                    Keys = $null
+                })
+            $index++
+            continue
+        }
+        if ($character -eq [char]'}' -or $character -eq [char]']') {
+            if ($containers.Count -gt 0) {
+                [void]$containers.Pop()
+            }
+            $index++
+            continue
+        }
+        if ($character -ne [char]'"') {
+            $index++
+            continue
+        }
+
+        $stringStart = $index
+        $index++
+        while ($index -lt $length) {
+            if ($Json[$index] -eq [char]'\') {
+                $index += 2
+                continue
+            }
+            if ($Json[$index] -eq [char]'"') {
+                $index++
+                break
+            }
+            $index++
+        }
+
+        $next = $index
+        while ($next -lt $length -and [char]::IsWhiteSpace($Json[$next])) {
+            $next++
+        }
+        if ($containers.Count -eq 0 -or
+            $containers.Peek().Type -ne 'Object' -or
+            $next -ge $length -or
+            $Json[$next] -ne [char]':') {
+            continue
+        }
+
+        $rawKey = $Json.Substring($stringStart, $index - $stringStart)
+        try {
+            $key = [string](ConvertFrom-Json -InputObject $rawKey -ErrorAction Stop)
+        }
+        catch {
+            $key = $rawKey.Trim('"')
+        }
+        if (-not $containers.Peek().Keys.Add($key)) {
+            [void]$duplicates.Add($key)
+        }
+    }
+    return $duplicates.ToArray()
+}
+
 function Read-BiliupProfileConfig {
     <#
     .SYNOPSIS
@@ -415,6 +505,7 @@ function Read-BiliupProfileConfig {
         DefaultProfile = ''
         Profiles       = @{}
         ProfileList    = @()
+        BvidProfiles   = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
         Warnings       = @()
         Error          = $null
     }
@@ -428,8 +519,10 @@ function Read-BiliupProfileConfig {
         return $result
     }
 
+    $duplicateKeys = @()
     try {
         $raw = [IO.File]::ReadAllText($Path, [Text.UTF8Encoding]::new($false))
+        $duplicateKeys = @(Get-JsonDuplicateKeyNames -Json $raw)
         $data = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
     }
     catch {
@@ -443,6 +536,9 @@ function Read-BiliupProfileConfig {
     }
 
     $warnings = @()
+    foreach ($duplicateKey in $duplicateKeys) {
+        $warnings += "Profile config contains duplicate key '$duplicateKey'; the last value is used."
+    }
     $profiles = @{}
     $profileList = [System.Collections.Generic.List[object]]::new()
     $rawProfiles = @()
@@ -493,10 +589,63 @@ function Read-BiliupProfileConfig {
         $defaultProfile = ''
     }
 
+    $bvidProfiles = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
+    $rawBvidProfiles = $null
+    $bvidProfilesProperty = $data.PSObject.Properties['bvidProfiles']
+    if ($bvidProfilesProperty) {
+        $rawBvidProfiles = $bvidProfilesProperty.Value
+    }
+    $bvidEntries = @()
+    if ($null -ne $rawBvidProfiles) {
+        if ($rawBvidProfiles -is [System.Collections.IDictionary]) {
+            foreach ($bvidKey in $rawBvidProfiles.Keys) {
+                $bvidEntries += [pscustomobject]@{
+                    Bvid = [string]$bvidKey
+                    Uid  = [string]$rawBvidProfiles[$bvidKey]
+                }
+            }
+        }
+        elseif ($rawBvidProfiles -is [System.Management.Automation.PSCustomObject]) {
+            foreach ($property in $rawBvidProfiles.PSObject.Properties) {
+                $bvidEntries += [pscustomobject]@{
+                    Bvid = [string]$property.Name
+                    Uid  = [string]$property.Value
+                }
+            }
+        }
+        else {
+            $warnings += 'Profile config bvidProfiles must be an object; ignored.'
+        }
+    }
+
+    foreach ($entry in $bvidEntries) {
+        $bvidKey = [string]$entry.Bvid
+        if ($bvidKey -cnotmatch '\ABV[0-9A-Za-z]+\z') {
+            $warnings += "Ignored invalid bvidProfiles key '$bvidKey'."
+            continue
+        }
+        $uid = [string]$entry.Uid
+        if ([string]::IsNullOrWhiteSpace($uid)) {
+            $warnings += "Ignored bvidProfiles binding '$bvidKey' because its profile is empty."
+            continue
+        }
+        $uid = $uid.Trim()
+        if (-not $profiles.ContainsKey($uid)) {
+            $warnings += "Ignored bvidProfiles binding '$bvidKey' because profile '$uid' is not in profiles."
+            continue
+        }
+        if ($bvidProfiles.ContainsKey($bvidKey)) {
+            $warnings += "Ignored duplicate bvidProfiles key '$bvidKey'."
+            continue
+        }
+        $bvidProfiles[$bvidKey] = $uid
+    }
+
     $result.Loaded = $true
     $result.DefaultProfile = $defaultProfile
     $result.Profiles = $profiles
     $result.ProfileList = $profileList.ToArray()
+    $result.BvidProfiles = $bvidProfiles
     $result.Warnings = $warnings
     return $result
 }
@@ -507,7 +656,10 @@ function Resolve-BiliupProfile {
         把任务 profile 解析为 biliup cookie 文件和参数。
 
     .DESCRIPTION
-        解析顺序：任务 profile -> 全局 defaultProfile -> legacy（不传 -u）。
+        解析顺序：bvidProfiles 显式绑定 -> 任务 profile -> 全局 defaultProfile。
+        BVID 有绑定时，effective profile 必须是绑定 UID；任务 profile 为空时
+        使用绑定 UID，不一致时抛出异常。BVID 存在但没有 effective profile 时
+        也抛出异常，避免静默使用 biliup 默认 cookie。
         cookie 解析顺序：本地 Profiles.<UID>.CookieFile ->
         <CookieDirectory>/biliup-<UID>.json -> 失败。
         找不到 cookie、profile 非法或不在全局白名单时抛出异常，
@@ -526,7 +678,10 @@ function Resolve-BiliupProfile {
         [string]$Profile,
 
         [AllowNull()]
-        [pscustomobject]$ProfileConfig
+        [pscustomobject]$ProfileConfig,
+
+        [AllowNull()]
+        [string]$Bvid
     )
 
     $requested = ''
@@ -534,15 +689,41 @@ function Resolve-BiliupProfile {
         $requested = $Profile.Trim()
     }
 
+    $bvidValue = ''
+    if (-not [string]::IsNullOrWhiteSpace($Bvid)) {
+        $bvidValue = $Bvid.Trim()
+        if ($bvidValue -cnotmatch '\ABV[0-9A-Za-z]+\z') {
+            throw "Invalid BVID '$bvidValue'. Expected ^BV[0-9A-Za-z]+$ (case-sensitive)."
+        }
+    }
+
     $globalDefault = ''
     $whitelist = @{}
+    $bvidProfiles = $null
     if ($ProfileConfig -and $ProfileConfig.Loaded) {
         $globalDefault = [string]$ProfileConfig.DefaultProfile
         $whitelist = $ProfileConfig.Profiles
+        if ($ProfileConfig.PSObject.Properties['BvidProfiles']) {
+            $bvidProfiles = $ProfileConfig.BvidProfiles
+        }
     }
 
-    $effective = $requested
-    if ($requested) {
+    $boundProfile = ''
+    if ($bvidValue -and $bvidProfiles -is [System.Collections.IDictionary]) {
+        foreach ($bindingKey in $bvidProfiles.Keys) {
+            if ([string]$bindingKey -ceq $bvidValue) {
+                $boundProfile = [string]$bvidProfiles[$bindingKey]
+                break
+            }
+        }
+    }
+    $bvidBound = [bool]$boundProfile
+    if ($bvidBound -and $requested -and $requested -cne $boundProfile) {
+        throw "BVID '$bvidValue' is bound to profile '$boundProfile', but task profile is '$requested'."
+    }
+
+    $effective = if ($bvidBound) { $boundProfile } else { $requested }
+    if (-not $bvidBound -and $requested) {
         if (-not (Test-UploadProfileName -Profile $requested)) {
             throw "Invalid upload profile '$requested'. Expected ^[a-z0-9][a-z0-9._-]{0,63}$."
         }
@@ -550,8 +731,12 @@ function Resolve-BiliupProfile {
             throw "Upload profile '$requested' is not in profile config '$($ProfileConfig.Path)'."
         }
     }
-    elseif ($ProfileConfig -and $ProfileConfig.Loaded -and $globalDefault) {
+    elseif (-not $bvidBound -and -not $requested -and $ProfileConfig -and $ProfileConfig.Loaded -and $globalDefault) {
         $effective = $globalDefault
+    }
+
+    if ($bvidValue -and -not $effective) {
+        throw "BVID '$bvidValue' has no explicit binding and no effective profile; refusing to use biliup default cookie."
     }
 
     if (-not $effective) {
@@ -561,11 +746,15 @@ function Resolve-BiliupProfile {
             BiliupArgs = $null
             Legacy     = $true
             IsDefault  = $false
+            BvidBound  = $false
         }
     }
 
     if (-not (Test-UploadProfileName -Profile $effective)) {
         throw "Invalid effective upload profile '$effective'."
+    }
+    if ($ProfileConfig -and $ProfileConfig.Loaded -and -not $whitelist.ContainsKey($effective)) {
+        throw "Effective upload profile '$effective' is not in profile config '$($ProfileConfig.Path)'."
     }
 
     $cookieFile = $null
@@ -612,8 +801,145 @@ function Resolve-BiliupProfile {
         CookieFile = $resolvedCookie
         BiliupArgs = $biliupArgs
         Legacy     = $false
-        IsDefault  = ([string]::IsNullOrWhiteSpace($requested) -and $effective -eq $globalDefault)
+        IsDefault  = ([string]::IsNullOrWhiteSpace($requested) -and -not $bvidBound -and $effective -eq $globalDefault)
+        BvidBound  = $bvidBound
     }
+}
+
+function Get-BiliupBvidOwner {
+    <#
+    .SYNOPSIS
+        调用 B 站 view API 查询 BVID 的 owner UID。
+
+    .DESCRIPTION
+        请求 https://api.bilibili.com/x/web-interface/view?bvid=<BVID>，
+        校验 code == 0 且 data.owner.mid 存在，返回 owner UID 字符串。
+        传入 CookieFile 时从 cookie_info.cookies 构造 Cookie 请求头，
+        不会输出 cookie 内容。Windows PowerShell 5.1 会显式启用 TLS 1.2。
+        网络错误、接口返回非 0、缺少 owner 或响应无法解析都抛出异常，
+        由调用方失败关闭。
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Bvid,
+
+        [AllowNull()]
+        [string]$CookieFile,
+
+        [ValidateRange(1, 120)]
+        [int]$TimeoutSec = 15
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Bvid)) {
+        throw 'Bvid cannot be empty.'
+    }
+    $bvidValue = $Bvid.Trim()
+    if ($bvidValue -cnotmatch '^BV[0-9A-Za-z]+$') {
+        throw "Invalid BVID '$bvidValue'. Expected ^BV[0-9A-Za-z]+$ (case-sensitive)."
+    }
+
+    if ($PSVersionTable.PSVersion.Major -lt 6) {
+        try {
+            $protocol = [Net.ServicePointManager]::SecurityProtocol
+            if (($protocol -band [Net.SecurityProtocolType]::Tls12) -eq 0) {
+                [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
+            }
+        }
+        catch {
+            throw "Failed to enable TLS 1.2 for Bilibili view API: $($_.Exception.Message)"
+        }
+    }
+
+    $headers = @{
+        'User-Agent' = 'perfect_bili_record_upload/1.1.6'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CookieFile)) {
+        $cookiePath = $CookieFile.Trim()
+        if (-not [IO.Path]::IsPathRooted($cookiePath)) {
+            $cookiePath = Join-Path (Get-Location).Path $cookiePath
+        }
+        if (-not (Test-Path -LiteralPath $cookiePath -PathType Leaf)) {
+            throw "Cookie file for BVID owner check not found: $cookiePath"
+        }
+
+        try {
+            $cookieRaw = [IO.File]::ReadAllText($cookiePath, [Text.UTF8Encoding]::new($false))
+            $cookieData = ConvertFrom-Json -InputObject $cookieRaw -ErrorAction Stop
+            $cookieItems = @()
+            if ($cookieData.PSObject.Properties['cookie_info'] -and $cookieData.cookie_info) {
+                if ($cookieData.cookie_info.PSObject.Properties['cookies']) {
+                    $cookieItems = @($cookieData.cookie_info.cookies)
+                }
+            }
+            $cookiePairs = [System.Collections.Generic.List[string]]::new()
+            foreach ($cookie in $cookieItems) {
+                if ($null -eq $cookie) {
+                    continue
+                }
+                $cookieName = [string]$cookie.name
+                if ([string]::IsNullOrWhiteSpace($cookieName)) {
+                    continue
+                }
+                $cookiePairs.Add("$cookieName=$([string]$cookie.value)")
+            }
+            if ($cookiePairs.Count -eq 0) {
+                throw 'cookie_info.cookies is empty.'
+            }
+            $headers['Cookie'] = $cookiePairs -join '; '
+        }
+        catch {
+            throw "Failed to build cookie header from '$cookiePath': $($_.Exception.Message)"
+        }
+    }
+
+    $uri = "https://api.bilibili.com/x/web-interface/view?bvid=$bvidValue"
+    try {
+        $response = Invoke-RestMethod -Uri $uri -Method Get -Headers $headers -TimeoutSec $TimeoutSec -ErrorAction Stop
+    }
+    catch {
+        throw "Bilibili view API request failed for BVID '$bvidValue': $($_.Exception.Message)"
+    }
+
+    if ($response -is [string]) {
+        try {
+            $response = ConvertFrom-Json -InputObject $response -ErrorAction Stop
+        }
+        catch {
+            throw "Bilibili view API returned invalid JSON for BVID '$bvidValue': $($_.Exception.Message)"
+        }
+    }
+    if ($null -eq $response -or -not $response.PSObject.Properties['code']) {
+        throw "Bilibili view API response is missing code for BVID '$bvidValue'."
+    }
+
+    $codeText = [string]$response.code
+    if ([string]::IsNullOrWhiteSpace($codeText)) {
+        throw "Bilibili view API response is missing code for BVID '$bvidValue'."
+    }
+    if ($codeText -ne '0') {
+        $apiMessage = ''
+        if ($response.PSObject.Properties['message'] -and -not [string]::IsNullOrWhiteSpace([string]$response.message)) {
+            $apiMessage = ": $([string]$response.message)"
+        }
+        throw "Bilibili view API returned code $codeText for BVID '$bvidValue'$apiMessage"
+    }
+
+    $ownerMid = $null
+    if ($response.PSObject.Properties['data'] -and $null -ne $response.data) {
+        $dataObject = $response.data
+        if ($dataObject.PSObject.Properties['owner'] -and $null -ne $dataObject.owner) {
+            $ownerObject = $dataObject.owner
+            if ($ownerObject.PSObject.Properties['mid']) {
+                $ownerMid = $ownerObject.mid
+            }
+        }
+    }
+    if ($null -eq $ownerMid -or [string]::IsNullOrWhiteSpace([string]$ownerMid)) {
+        throw "Bilibili view API response has no data.owner.mid for BVID '$bvidValue'."
+    }
+    return ([string]$ownerMid).Trim()
 }
 
 function Resolve-UploadQueueFilePath {
@@ -679,9 +1005,9 @@ function Add-UploadQueue {
     .DESCRIPTION
         每个文件生成一条 JSON，按输入顺序 RPUSH 到上传队列。
         支持管道输入：
-            Split-Video ... | Add-UploadQueue -Bvid BV... -RedisHost 192.168.31.40
-            Invoke-VideoRender ... | Add-UploadQueue -Bvid BV... -RedisHost 192.168.31.40
-            Get-ChildItem ... | Add-UploadQueue -Bvid BV... -RedisHost 192.168.31.40
+            Split-Video ... | Add-UploadQueue -Bvid BV... -RedisHost 127.0.0.1
+            Invoke-VideoRender ... | Add-UploadQueue -Bvid BV... -RedisHost 127.0.0.1
+            Get-ChildItem ... | Add-UploadQueue -Bvid BV... -RedisHost 127.0.0.1
 
         默认不输出结果；加 -PassThru 返回每条队列项。
         加 -WhatIf 只显示将要写入的队列项，不连接 Redis。
@@ -726,16 +1052,16 @@ function Add-UploadQueue {
 
     .EXAMPLE
         Split-Video .\a.mkv 10:00 20:00 |
-            Add-UploadQueue -Bvid BV1xxxxxxxxx -Profile 123456789 -RedisHost 192.168.31.40
+            Add-UploadQueue -Bvid BV1xxxxxxxxx -Profile 123456789 -RedisHost 127.0.0.1
 
     .EXAMPLE
         Invoke-VideoRender -InputPath .\a.mkv -OutputPath .\out\a.mp4 |
-            Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 192.168.31.40 -WhatIf -PassThru
+            Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 127.0.0.1 -WhatIf -PassThru
 
     .EXAMPLE
         $result = Split-Video .\a.mkv 10:00 20:00
         $result.OutputFiles | Where-Object SizeBytes -gt 1GB |
-            Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 192.168.31.40 -PassThru
+            Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 127.0.0.1 -PassThru
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([pscustomobject])]
@@ -881,4 +1207,4 @@ function Add-UploadQueue {
     }
 }
 
-Export-ModuleMember -Function Write-PipelineLog, Send-WechatMessage, Send-PipelineNotification, Invoke-RedisCli, Get-PluginSwitchState, Test-PluginEnabled, Get-UploadSwitchState, Test-UploadEnabled, Test-UploadProfileName, Read-BiliupProfileConfig, Resolve-BiliupProfile, Add-UploadQueue
+Export-ModuleMember -Function Write-PipelineLog, Send-WechatMessage, Send-PipelineNotification, Invoke-RedisCli, Get-PluginSwitchState, Test-PluginEnabled, Get-UploadSwitchState, Test-UploadEnabled, Test-UploadProfileName, Read-BiliupProfileConfig, Resolve-BiliupProfile, Get-BiliupBvidOwner, Add-UploadQueue

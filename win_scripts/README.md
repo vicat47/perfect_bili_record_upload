@@ -68,9 +68,14 @@ X:\record\OBS\source\.biliup\profiles.json
   "defaultProfile": "123456789",
   "profiles": [
     { "uid": "123456789", "name": "主账号" }
-  ]
+  ],
+  "bvidProfiles": {
+    "BV1xxxxxxxxx": "123456789"
+  }
 }
 ```
+
+`bvidProfiles` 是可选映射，键为 BVID（`^BV[0-9A-Za-z]+$`，区分大小写），值为 `profiles` 中已有的 UID。没有该字段或为空时，所有 BVID 都走 view API 校验。
 
 `upload.config.psd1` 中配置：
 
@@ -83,12 +88,18 @@ CookieDirectory   = 'X:\record\OBS\source\.biliup\auth'
 
 解析规则：
 
-1. 任务有 profile 时使用该 UID；没有则使用全局 `defaultProfile`。
-2. cookie 先查本地 `Profiles.<UID>.CookieFile`，否则用 `<CookieDirectory>\biliup-<UID>.json`。
-3. 全局白名单存在时，不在列表中的 UID 失败关闭；cookie 缺失、UID 非法也失败关闭，绝不换账号。
-4. 没有 profile 且没有全局默认时，回退 biliup 默认 `cookies.json`（旧的 `upload_video.ps1` 行为）。
+1. 先查 `bvidProfiles`：BVID 有绑定时必须使用绑定 UID；任务没有 profile 时自动使用绑定 UID，任务 profile 与绑定不一致时失败关闭。
+2. BVID 未绑定时使用任务 profile；没有则使用全局 `defaultProfile`。
+3. BVID 存在但没有 effective profile 时失败关闭，不会静默回退 biliup 默认 `cookies.json`。
+4. 未绑定 BVID 由 `Get-BiliupBvidOwner` 调用 `https://api.bilibili.com/x/web-interface/view?bvid=<BVID>` 查询 `data.owner.mid`；owner 与 effective profile 不一致、API 失败、返回非 0 或缺少 owner 时失败关闭。
+5. cookie 先查本地 `Profiles.<UID>.CookieFile`，否则用 `<CookieDirectory>\biliup-<UID>.json`。
+6. 全局白名单存在时，不在列表中的 UID 失败关闭；cookie 缺失、UID 非法也失败关闭，绝不换账号。
 
-`upload_video.ps1` 会把 UID 写入 `biliup:processing:uploading`，并在通知里带上 profile。手工入队可以显式传 UID：
+`upload_video.ps1` 会把 effective UID 写入 `biliup:processing:uploading`，并在通知里带上 profile。API 校验失败、owner 不一致或没有 effective profile 时，在设置 processing 和调用 biliup 之前抛出异常，原始任务 JSON 推入 `biliup:upload-failed`。
+
+`Resolve-BiliupProfile` 返回对象的 `BvidBound` 表示是否命中了显式绑定；`Get-BiliupBvidOwner` 返回 owner UID 字符串，可传入 effective profile 的 cookie 文件提高未公开/审核中稿件的可读性。两者都已在 `PerfectBili.Common` 1.1.6 中导出，日志只记录 BVID、UID 和 cookie 路径，不记录 cookie 内容。只有没有 `bvid` 的历史任务才保留 legacy 回退；`Add-UploadQueue` 和 `enqueue_render.ps1` 强制要求 BVID，`upload_video.ps1` 也会拒绝空 BVID。
+
+手工入队可以显式传 UID：
 
 ```powershell
 .\enqueue_render.ps1 'D:\record\a.mkv' -Profile 123456789
@@ -177,7 +188,7 @@ Import-Module .\RenderVideo\RenderVideo.psd1
 Import-Module .\PerfectBili.Common\PerfectBili.Common.psd1
 
 Split-Video -InputPath .\a.mkv -TimePoint 10:00, 20:00 |
-    Add-UploadQueue -Bvid BV1xxxxxxxxx -Profile 123456789 -RedisHost 192.168.31.40
+    Add-UploadQueue -Bvid BV1xxxxxxxxx -Profile 123456789 -RedisHost 127.0.0.1
 ```
 
 - 每个产物生成一条 JSON，按分段编号顺序 `RPUSH` 到 `biliup:render-list`（`Add-UploadQueue` 的默认队列）。
@@ -189,7 +200,7 @@ Split-Video -InputPath .\a.mkv -TimePoint 10:00, 20:00 |
 
 ```powershell
 $result = Split-Video -InputPath .\a.mkv -TimePoint 10:00, 20:00
-$result | Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 192.168.31.40
+$result | Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 127.0.0.1
 ```
 
 ## Redis 键

@@ -126,9 +126,10 @@ OBS 属性面板还提供本地开关和 profile 选择：
 
 - 本地开关 `Auto enqueue recordings` 与 Redis `biliup:plugin-enabled` 取 AND；本地开关只影响当前 OBS。
 - OBS 从 `X:\record\OBS\source\.biliup\profiles.json` 读取 profile 名单，显示 `用户名 (UID)`；选择 `(uploader default)` 时不写 `profile`。
-- `profiles.json` 由用户手动维护，包含 `defaultProfile` 和 `profiles`；修改后在 OBS 点 `Reload profiles from config` 或重载脚本。
+- `profiles.json` 由用户手动维护，包含 `defaultProfile`、`profiles` 和可选的 `bvidProfiles`（BVID -> UID）；修改后在 OBS 点 `Reload profiles from config` 或重载脚本。
+- 仓库内 OBS 脚本会在 BVID 已绑定时自动切换/锁定绑定 UID；停止录制仍不一致时跳过入队（部署并重载后生效）。未绑定 BVID 由上传端调用 view API 校验 owner。
 - 登录状态放在 `X:\record\OBS\source\.biliup\auth\biliup-<UID>.json`，由上传端读取，OBS 不读取 cookie。
-- profile 值是 B 站 UID；Node-RED 更新前只会写入队列，不改变上传账号。
+- profile 值是 B 站 UID；Node-RED 更新前只会写入队列，不改变上传账号，也不会校验 BVID 绑定。
 
 示例见 [`docs/profiles.example.json`](./docs/profiles.example.json)，说明见 [`obs_scripts/README.md`](./obs_scripts/README.md)。
 
@@ -145,7 +146,7 @@ OBS 属性面板还提供本地开关和 profile 选择：
 
 | 组件 | 说明 |
 | --- | --- |
-| `obs_scripts/handle_stop.py` | OBS 停止录制时按本地/Redis 开关决定是否入队，可携带 B 站 UID profile |
+| `obs_scripts/handle_stop.py` | OBS 停止录制时按本地/Redis 开关决定是否入队，可携带 B 站 UID profile；已绑定 BVID 会锁定 profile |
 | `win_scripts/render_video.ps1` | 取渲染任务，调用 `Invoke-VideoRender` 编码 |
 | `win_scripts/upload_video.ps1` | 取上传任务，调用 `biliup append` |
 | `win_scripts/enqueue_render.ps1` | 手动/拖拽入队 |
@@ -181,7 +182,7 @@ Test-RenderEnvironment | Format-List
 
 | 键 | 用途 |
 | --- | --- |
-| `biliup:render-list` | 待上传任务（Node-RED direct flow，可带 B 站 UID profile） |
+| `biliup:render-list` | 待上传任务（Node-RED direct flow，可带 B 站 UID profile；BVID 绑定由上传端校验） |
 | `biliup:plugin-enabled` | 插件总开关；关闭时 OBS 不自动入队，上传也视为停用 |
 | `biliup:upload-enabled` | 上传总开关；关闭时上传端不消费任务 |
 | `biliup:processing:rendering` | 当前渲染任务（历史） |

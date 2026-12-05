@@ -23,16 +23,16 @@ flowchart LR
 | `win_scripts/plugin_switch.ps1` | 查询/切换插件总开关 `biliup:plugin-enabled` |
 | `win_scripts/upload_switch.ps1` | 查询/切换上传总开关 `biliup:upload-enabled` |
 | `win_scripts/render_video.ps1` | 历史渲染 worker；当前部署已不使用 |
-| `win_scripts/upload_video.ps1` | 历史上传 worker；旧 `biliup:upload-list` flow 已禁用 |
+| `win_scripts/upload_video.ps1` | 历史上传 worker；旧 `biliup:upload-list` flow 已禁用；保留 BVID/profile 绑定和 view API 校验的参考实现 |
 | `win_scripts/RenderVideo/` | 纯编码/拆分模块，不依赖 Redis、通知或上传 |
-| `win_scripts/PerfectBili.Common/` | 公共日志、微信通知、Redis CLI 封装、开关读取、`Add-UploadQueue` 入队 |
+| `win_scripts/PerfectBili.Common/` | 公共日志、微信通知、Redis CLI 封装、开关读取、profile/BVID 解析、view API 校验、`Add-UploadQueue` 入队 |
 | Node-RED `biliup 直接 v2` | 从 `biliup:render-list` 取任务，直接 `biliup append` 上传 source/拆分文件 |
 
 ## 队列与状态键
 
 | 键 | 类型 | 说明 |
 | --- | --- | --- |
-| `biliup:render-list` | List | 待直接上传任务，元素为 JSON：`{"filename":"...","bvid":"BV..."}`；OBS 可选择性地追加 `profile`（B 站 UID） |
+| `biliup:render-list` | List | 待直接上传任务，元素为 JSON：`{"filename":"...","bvid":"BV..."}`；OBS 可选择性地追加 `profile`（B 站 UID）；BVID/profile 绑定由共享 `bvidProfiles` 和 view API 校验 |
 | `biliup:plugin-enabled` | String | 插件总开关；缺失/`1` 启用，`0`/`false`/`off` 停用。停用时 OBS 不自动入队，上传也视为停用 |
 | `biliup:upload-enabled` | String | 上传总开关；缺失/`1` 启用，`0`/`false`/`off` 停用。停用时上传端不消费任务 |
 | `biliup:processing:rendering` | String | 历史渲染任务状态（保留） |
@@ -55,7 +55,9 @@ flowchart LR
 4. 写入 `biliup:processing:uploading`，执行 `biliup append`。
 5. 成功后清理状态；失败时推入 `biliup:upload-failed`。
 
-OBS 属性面板可以选择 `profile` 并写入任务 JSON；当前 Node-RED flow 尚未按 profile 选择上传账号，profile 暂时只是标识，上传账号映射待时间窗口实现。
+OBS 属性面板可以选择 `profile` 并写入任务 JSON；仓库内 `handle_stop.py` 在 BVID 有 `bvidProfiles` 绑定时会自动切换到绑定 UID，停止录制时仍不一致则跳过入队（部署并重载 OBS 脚本后生效）。当前 Node-RED flow 尚未按 profile 选择上传账号，也尚未校验 BVID/profile 绑定；profile 暂时只是标识，上传账号映射和 API 校验待时间窗口实现。
+
+`upload_video.ps1` 作为仓库内参考实现已经接入绑定校验：先查 `bvidProfiles`，未绑定时调用 `https://api.bilibili.com/x/web-interface/view?bvid=<BVID>` 校验 `data.owner.mid`；API 失败、owner 不一致或没有 effective profile 时，在设置 processing 和调用 biliup 之前失败关闭，原始任务 JSON 进入 `biliup:upload-failed`。
 
 旧的 `biliup:upload-list` flow 已禁用，不再使用 `/mnt/record/OBS/输出`。
 
@@ -75,8 +77,9 @@ OBS 属性面板还提供本地开关 `plugin_enabled` 和 profile 选择：
 - 自动入队要求本地开关 `plugin_enabled` 和 Redis `biliup:plugin-enabled` 都启用；本地开关只影响当前 OBS，不写入 Redis。
 - OBS 从 `<录制产出目录>\.biliup\profiles.json` 读取 profile 名单；Windows 为 `X:\record\OBS\source\.biliup\profiles.json`，NAS 为 `/mnt/record/OBS/source/.biliup/profiles.json`。
 - 下拉框显示 `用户名 (UID)`，值仍是 UID；选择 `(uploader default)` 时不写 `profile`。
-- `profiles.json` 由用户手动维护，包含 `defaultProfile` 和 `profiles`（`uid`、`name`）；修改后在 OBS 点“Reload profiles from config”或重载脚本。
-- Node-RED 更新前，生产上传仍忽略 profile；仓库内 `upload_video.ps1` 已作为参考实现按 UID 解析 cookie。
+- `profiles.json` 由用户手动维护，包含 `defaultProfile`、`profiles`（`uid`、`name`）和可选的 `bvidProfiles`（`BVID -> UID`）；修改后在 OBS 点“Reload profiles from config”或重载脚本。
+- `bvidProfiles` 的 BVID 必须匹配 `^BV[0-9A-Za-z]+$`（区分大小写），UID 必须存在于 `profiles`；非法键、未知 UID、重复键忽略并记录日志。
+- Node-RED 更新前，生产上传仍忽略 profile 和 `bvidProfiles`；仓库内 `upload_video.ps1` 已作为参考实现按 UID 解析 cookie，并对未绑定 BVID 调用 view API。
 
 全局配置示例见 [`profiles.example.json`](./profiles.example.json)，上传端读取同一份配置的契约见 [`node-red-profile.md`](./node-red-profile.md)。
 
@@ -122,7 +125,7 @@ OBS 属性面板还提供本地开关 `plugin_enabled` 和 profile 选择：
 
 - `win_scripts/render.config.psd1`：Redis、输入/输出目录、通知、编码参数。
 - `win_scripts/upload.config.psd1`：Redis、输出目录、通知、biliup 参数、`ProfileConfigPath`、cookie 目录和显式 profile 映射。
-- `X:\record\OBS\source\.biliup\profiles.json`：共享 profile 配置，包含 `defaultProfile` 和 UID/显示名列表；由用户手动维护。
+- `X:\record\OBS\source\.biliup\profiles.json`：共享 profile 配置，包含 `defaultProfile`、UID/显示名列表和可选的 `bvidProfiles` 绑定；由用户手动维护。
 - `X:\record\OBS\source\.biliup\auth\biliup-<UID>.json`：登录 cookie，敏感文件；权限应收紧并排除公开备份。
 - `plugin_switch.ps1` / `upload_switch.ps1` 默认读取 `render.config.psd1`，并支持可选的 `RedisPort` / `RedisDatabase` / `RedisCliPath`。
 - 真实配置、cookie 文件和 `profiles.json` 都不提交仓库；仓库只保留示例。

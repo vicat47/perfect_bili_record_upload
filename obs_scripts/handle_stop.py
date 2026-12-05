@@ -20,13 +20,29 @@ redis_config = {}
 local_plugin_enabled = True
 upload_profile = ''
 profile_list_prop = None
-profile_config = {'defaultProfile': '', 'profiles': []}
+profile_config = {'defaultProfile': '', 'profiles': [], 'bvidProfiles': {}}
 profile_config_path = ''
 PLUGIN_SWITCH_KEY = 'biliup:plugin-enabled'
 DISABLED_SWITCH_VALUES = {'0', 'false', 'off'}
 PROFILE_PATTERN = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
+BVID_PATTERN = re.compile(r'^BV[0-9A-Za-z]+$')
 PROFILE_CONFIG_DIRECTORY = '.biliup'
 PROFILE_CONFIG_FILENAME = 'profiles.json'
+
+
+class _DuplicateKeyRecorder:
+    '''记录 JSON 中重复的对象键；重复键以最后一个值为准。'''
+
+    def __init__(self):
+        self.duplicates = []
+
+    def hook(self, pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                self.duplicates.append(key)
+            result[key] = value
+        return result
 
 
 def is_plugin_enabled(r):
@@ -63,7 +79,7 @@ def load_profile_config():
     '''读取并校验全局 profiles.json；失败时返回空配置，不中断 OBS。'''
     global profile_config
     global profile_config_path
-    empty_config = {'defaultProfile': '', 'profiles': []}
+    empty_config = {'defaultProfile': '', 'profiles': [], 'bvidProfiles': {}}
     try:
         path = get_profile_config_path()
     except Exception as exc:
@@ -73,9 +89,10 @@ def load_profile_config():
         return profile_config
     profile_config_path = str(path)
 
+    duplicate_keys = _DuplicateKeyRecorder()
     try:
         with path.open('r', encoding='utf-8-sig') as file:
-            data = json.load(file)
+            data = json.load(file, object_pairs_hook=duplicate_keys.hook)
     except FileNotFoundError:
         print(f'[handle_stop] profile config not found: {path}')
         profile_config = empty_config
@@ -89,6 +106,9 @@ def load_profile_config():
         print(f'[handle_stop] profile config must be a JSON object: {path}')
         profile_config = empty_config
         return profile_config
+
+    for key in duplicate_keys.duplicates:
+        print(f'[handle_stop] duplicate profile config key {key!r}; last value used')
 
     raw_profiles = data.get('profiles', [])
     if not isinstance(raw_profiles, list):
@@ -116,9 +136,63 @@ def load_profile_config():
         print(f'[handle_stop] defaultProfile {default_profile!r} is not in profiles; ignored')
         default_profile = ''
 
-    profile_config = {'defaultProfile': default_profile, 'profiles': profiles}
-    print(f'[handle_stop] loaded {len(profiles)} profile(s) from {path}')
+    raw_bvid_profiles = data.get('bvidProfiles', {})
+    if raw_bvid_profiles is None:
+        raw_bvid_profiles = {}
+    if not isinstance(raw_bvid_profiles, dict):
+        print(f'[handle_stop] profile config bvidProfiles must be an object: {path}')
+        raw_bvid_profiles = {}
+    bvid_profiles = {}
+    for raw_bvid, raw_uid in raw_bvid_profiles.items():
+        bvid_key = str(raw_bvid)
+        if not BVID_PATTERN.fullmatch(bvid_key):
+            print(f'[handle_stop] invalid bvidProfiles key {bvid_key!r}; ignored')
+            continue
+        uid = normalize_profile(raw_uid)
+        if not uid:
+            continue
+        if uid not in seen:
+            print(f'[handle_stop] bvidProfiles {bvid_key!r} references unknown profile {uid!r}; ignored')
+            continue
+        if bvid_key in bvid_profiles:
+            print(f'[handle_stop] duplicate bvidProfiles key {bvid_key!r}; ignored')
+            continue
+        bvid_profiles[bvid_key] = uid
+
+    profile_config = {
+        'defaultProfile': default_profile,
+        'profiles': profiles,
+        'bvidProfiles': bvid_profiles,
+    }
+    print(f'[handle_stop] loaded {len(profiles)} profile(s) and {len(bvid_profiles)} BVID binding(s) from {path}')
     return profile_config
+
+
+def normalize_bvid(value):
+    '''规范化 BVID 输入；绑定查找保留原始大小写。'''
+    return str(value or '').strip()
+
+
+def get_bound_profile(bvid_value):
+    '''返回 BVID 绑定的 UID；无绑定或 BVID 格式非法时返回空字符串。'''
+    normalized = normalize_bvid(bvid_value)
+    if not normalized or not BVID_PATTERN.fullmatch(normalized):
+        return ''
+    return profile_config.get('bvidProfiles', {}).get(normalized, '')
+
+
+def apply_bvid_binding(settings):
+    '''BVID 有绑定时，把当前上传 profile 切换到绑定 UID。'''
+    global upload_profile
+    bound = get_bound_profile(bvid)
+    if not bound:
+        return False
+    if upload_profile != bound:
+        previous = upload_profile or '(empty)'
+        print(f'[handle_stop] BVID {bvid} is bound to profile {bound}; overriding profile {previous}')
+        upload_profile = bound
+        S.obs_data_set_string(settings, 'upload_profile', bound)
+    return True
 
 
 def populate_profile_list(selected):
@@ -239,6 +313,13 @@ def rec_stop_callback(calldata):
     print('output stop')
     r = redis.StrictRedis(host=redis_config['host'], port=redis_config['port'], db=redis_config['database'])
     r.set('obs:record', 'stop')
+    bound_profile = get_bound_profile(bvid)
+    if bound_profile and upload_profile != bound_profile:
+        print(
+            f'[handle_stop] BVID {bvid} is bound to profile {bound_profile} '
+            f'but current profile is {upload_profile!r}; skip enqueue'
+        )
+        return
     if not local_plugin_enabled:
         print('[handle_stop] local plugin switch disabled; skip enqueue')
         return
@@ -246,7 +327,8 @@ def rec_stop_callback(calldata):
         print(f'[handle_stop] {PLUGIN_SWITCH_KEY} is disabled; skip enqueue')
         return
     record_path = get_recorded_file()
-    json_str = build_queue_payload(Path(record_path).name, bvid, upload_profile)
+    effective_profile = bound_profile or upload_profile
+    json_str = build_queue_payload(Path(record_path).name, bvid, effective_profile)
     r.rpush('biliup:render-list', json_str)
     print(f'render append {json_str}')
     # r.xadd('stream-video-render', {'file': str(record_path)})
@@ -268,13 +350,14 @@ def script_load(settings):
     print("0 script loaded")
     S.obs_frontend_add_event_callback(on_load)
     # 启动时读取属性
-    bvid = S.obs_data_get_string(settings, "bvid")
+    bvid = normalize_bvid(S.obs_data_get_string(settings, "bvid"))
     local_plugin_enabled = S.obs_data_get_bool(settings, "plugin_enabled")
     load_profile_config()
     raw_upload_profile = S.obs_data_get_string(settings, "upload_profile")
     upload_profile = normalize_profile(raw_upload_profile)
     if raw_upload_profile != upload_profile:
         S.obs_data_set_string(settings, "upload_profile", upload_profile)
+    apply_bvid_binding(settings)
     populate_profile_list(upload_profile)
     if upload_profile:
         S.obs_data_set_string(settings, "upload_profile", upload_profile)
@@ -301,11 +384,12 @@ def script_update(settings):
     upload_profile = normalize_profile(raw_upload_profile)
     if raw_upload_profile != upload_profile:
         S.obs_data_set_string(settings, "upload_profile", upload_profile)
+    bvid = normalize_bvid(bvid_changed)
+    apply_bvid_binding(settings)
     if not profile_list_contains(upload_profile or ''):
         populate_profile_list(upload_profile)
     if upload_profile:
         S.obs_data_set_string(settings, "upload_profile", upload_profile)
-    if bvid_changed != '': bvid = bvid_changed
     if redis_host_changed != '': redis_config['host'] = redis_host_changed
     if redis_port_changed != '': redis_config['port'] = redis_port_changed
     if redis_database_changed != '': redis_config['database'] = redis_database_changed
@@ -319,7 +403,10 @@ def refresh_config(props, prop, settings):
     redis_port_changed = S.obs_data_get_int(settings, "redis_port")
     redis_database_changed = S.obs_data_get_int(settings, "redis_database")
     local_plugin_enabled = S.obs_data_get_bool(settings, "plugin_enabled")
-    if bvid_changed != '': bvid = bvid_changed
+    bvid = normalize_bvid(bvid_changed)
+    apply_bvid_binding(settings)
+    if not profile_list_contains(upload_profile or ''):
+        populate_profile_list(upload_profile)
     if redis_host_changed != '': redis_config['host'] = redis_host_changed
     if redis_port_changed != '': redis_config['port'] = redis_port_changed
     if redis_database_changed != '': redis_config['database'] = redis_database_changed
@@ -331,6 +418,12 @@ def refresh_profile_selection(props, prop, settings):
     upload_profile = normalize_profile(raw_upload_profile)
     if raw_upload_profile != upload_profile:
         S.obs_data_set_string(settings, "upload_profile", upload_profile)
+    bound_profile = get_bound_profile(bvid)
+    if bound_profile and upload_profile != bound_profile:
+        previous = upload_profile or '(empty)'
+        print(f'[handle_stop] BVID {bvid} is bound to profile {bound_profile}; correcting selected profile {previous}')
+        upload_profile = bound_profile
+        S.obs_data_set_string(settings, "upload_profile", bound_profile)
 
 
 def refresh_profiles_clicked(props, prop):

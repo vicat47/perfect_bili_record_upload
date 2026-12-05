@@ -143,7 +143,7 @@ Import-Module .\RenderVideo\RenderVideo.psd1
 Import-Module .\PerfectBili.Common\PerfectBili.Common.psd1
 
 Split-Video -InputPath .\a.mkv -TimePoint 10:00, 20:00 |
-    Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 192.168.31.40
+    Add-UploadQueue -Bvid BV1xxxxxxxxx -RedisHost 127.0.0.1
 ```
 
 `Add-UploadQueue` 接受 `Split-Video` / `Invoke-VideoRender` 的返回对象、`FileInfo` 或路径字符串；每个文件生成一条 JSON 并按顺序 `RPUSH` 到 `biliup:render-list`（默认队列）。`filename` 默认是文件名（`-FileNameStyle Leaf`），因为 NAS 上的 Node-RED 上传流程只接受文件名，不接受 `X:\...` 绝对路径；产物需要放在它的 `SOURCE_DIR` 下。`-WhatIf` 不连接 Redis，`-PassThru` 返回队列项，入队失败后可以只重试入队。

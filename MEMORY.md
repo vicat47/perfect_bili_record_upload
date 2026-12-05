@@ -23,7 +23,8 @@
 
 注意：
 
-- Node-RED flow 不在本仓库内，当前也没有接入 profile 和上传开关。
+- Node-RED flow 不在本仓库内，当前也没有接入 profile、BVID 绑定校验和上传开关。
+- 仓库内 OBS 和 PowerShell 侧已实现 `profile` 与 `bvidProfiles`；未绑定 BVID 的 view API 校验只在 `upload_video.ps1` 参考实现中生效。
 - `win_scripts/render_video.ps1` 和 `win_scripts/upload_video.ps1` 是历史路径，不要对生产 Redis 运行。
 - `biliup:upload-list`、`biliup:render-failed` 是 legacy。
 
@@ -49,12 +50,13 @@
 - OBS 属性面板当前包含：
   - `BVID will be upload`
   - `Auto enqueue recordings`（本地自动入队开关）
-  - `Upload profiles (comma separated, e.g. alice,bob)`
-  - `Upload profile`（下拉框）
+  - `Upload profile`（从 `profiles.json` 生成的下拉框）
+  - `Reload profiles from config`
   - `redis host` / `redis port` / `redis database`
 - 本地开关 `plugin_enabled` 与 Redis `biliup:plugin-enabled` 取 AND；本地开关只影响当前 OBS。
 - 本地或 Redis 开关停用时，OBS 仍更新 `obs:record=stop`，但不自动入队。
 - 选择 profile 时，队列 JSON 增加可选 `profile`；选择空值时省略。
+- BVID 有 `bvidProfiles` 绑定时，OBS 会自动切换/纠正 profile；停止时仍不一致则跳过入队。
 - OBS 脚本要求 Python 3.6+，并安装 `redis` 包。
 
 ## 5. Profile / 账号约定（已确认）
@@ -62,14 +64,21 @@
 - `profile` 使用 B 站 UID 字符串，例如 `3465585`。
 - cookie 文件命名：`biliup-<UID>.json`。
 - 默认账号是自己的账号，由全局 `profiles.json` 的 `defaultProfile` 指定。
-- 无 profile 时：先用全局 `defaultProfile`；全局配置缺失或没有默认值时回退 biliup 默认 `cookies.json`。
+- 无 profile 时：BVID 有绑定时用绑定 UID，否则用全局 `defaultProfile`；BVID 存在但仍没有 effective profile 时失败关闭，不再回退 biliup 默认 `cookies.json`。
 - 账号解析顺序：
+  1. `bvidProfiles` 显式绑定；有绑定时必须使用绑定 UID；
+  2. 任务 profile；
+  3. 全局 `defaultProfile`；
+  4. BVID 存在但没有 effective profile 时失败关闭，不使用 biliup 默认 cookie。
+- cookie 解析顺序：
   1. `Profiles.<UID>.CookieFile` 显式映射；
   2. `<CookieDirectory>/biliup-<UID>.json`；
   3. 找不到就失败关闭，推入 `biliup:upload-failed`，绝不换账号。
+- 未绑定 BVID 由上传端调用 view API 校验 `data.owner.mid`；owner 不一致、API 失败或缺少 owner 都失败关闭。
 - OBS 下拉框显示 B 站用户名，数据来自全局 `profiles.json`。
-- `(uploader default)` 表示不写 profile，交给上传端默认账号。
-- 仓库内 OBS 和 PowerShell 侧已实现；Node-RED 更新前会忽略 `profile`。
+- `(uploader default)` 表示不写 profile，交给上传端按绑定/`defaultProfile`/view API 解析；BVID 存在时不会直接回退 biliup 默认 cookie。
+- OBS 对已绑定 BVID 会自动切换/纠正 profile，停止录制仍不一致时跳过入队。
+- 仓库内 OBS 和 PowerShell 侧已实现；Node-RED 更新前会忽略 `profile`/`bvidProfiles`。
 
 ## 6. 全局配置中心（已落地）
 
@@ -93,7 +102,8 @@
   "profiles": [
     { "uid": "3465585", "name": "vicat_47" },
     { "uid": "6499366", "name": "四野八重樱" }
-  ]
+  ],
+  "bvidProfiles": {}
 }
 ```
 
@@ -111,6 +121,8 @@ X:\record\OBS\source\.biliup\auth\biliup-6499366.json   # 四野八重樱
 
 - `profile` 的值就是 B 站 UID 字符串。
 - `name` 只用于 OBS 下拉框显示。
+- `bvidProfiles` 是可选的 BVID -> UID 映射；BVID 必须匹配 `^BV[0-9A-Za-z]+$`（区分大小写），UID 必须在 `profiles` 中。
+- 非法 BVID、未知 UID、重复键忽略并记录日志；没有该字段时全部走 view API 校验。
 - `defaultProfile` 放全局配置，不再放在 `upload.config.psd1`。
 - 不存 cookie 内容、密码、token，也不写死 Windows/NAS 的 cookie 绝对路径。
 - cookie 按各机器本地的 `CookieDirectory` + `biliup-<UID>.json` 解析。
@@ -128,6 +140,7 @@ X:\record\OBS\source\.biliup\auth\biliup-6499366.json   # 四野八重樱
 - 不提交 `win_scripts/render.config.psd1`、`win_scripts/upload.config.psd1`、`bvid.txt` 或任何 cookie 文件。
 - 入队是生产动作；实验时用 `-WhatIf` / `-DryRun` 或测试 Redis。
 - Node-RED 更新前，`biliup:upload-enabled` 不会阻止生产上传；`biliup:plugin-enabled` 只能阻止 OBS 新增任务，已入队任务仍会被旧 flow 上传。
+- Node-RED 更新前，生产 flow 也不会校验 `bvidProfiles` 或调用 view API；BVID/profile 绑定只在 OBS 入队前和 `upload_video.ps1` 参考实现中强制。
 
 ## 8. 待补充
 
@@ -136,21 +149,30 @@ X:\record\OBS\source\.biliup\auth\biliup-6499366.json   # 四野八重樱
 - Node-RED flow/配置的实际位置和维护方式，以及它是否读取 `.biliup/profiles.json`。
 - 其他机器、共享目录或部署脚本。
 
-## 9. BVID 与 profile 绑定（待确认）
+## 9. BVID 与 profile 绑定（已实现仓库侧）
 
-用户明确：BVID 和 profile 是关联的，存在绑定关系。
+一个 BVID 只属于一个 B 站账号，因此上传该 BVID 时必须使用对应账号的 profile。任务 JSON 仍然同时携带 `bvid` 和 `profile`，并在入队前和上传前校验。
 
-已确定的部分：
+绑定来源：
 
-- 一个 BVID 属于唯一的 B 站账号，因此上传该 BVID 时必须使用对应账号的 profile。
-- 任务 JSON 仍然同时携带 `bvid` 和 `profile`；不能只靠上传失败来兜底，应该在入队前或上传前校验。
+- 显式映射：`profiles.json` 的 `bvidProfiles`，格式 `BVID -> UID`。
+- 兜底校验：未绑定 BVID 调用 `https://api.bilibili.com/x/web-interface/view?bvid=<BVID>`，要求 `data.owner.mid` 等于 effective profile。
 
-待确认：
+OBS 行为：
 
-- 绑定关系维护在哪里：`profiles.json` 增加 `bvidProfiles` 映射，还是上传时调用 B 站 view API 查 `owner.mid`。
-- OBS 输入 BVID 时，是否自动切换/锁定对应 profile。
-- BVID/profile 不匹配时：阻止入队、自动纠正 profile，还是只告警。
-- 未配置绑定的 BVID 是允许继续，还是必须先用 API/手动配置确认。
+- BVID 有绑定：自动切换 `upload_profile` 到绑定 UID；用户手选其他 UID 会被纠正并记录日志。
+- 停止录制时再校验；仍不一致则只更新 `obs:record=stop`，不向 `biliup:render-list` 入队，日志记录 BVID、绑定 UID、当前 UID。
+- BVID 未绑定：保留当前 profile 并允许入队，由上传端 API 校验。
+- BVID 为空：不应用绑定；清空 BVID 后不会残留旧绑定。
+
+上传端行为（`PerfectBili.Common` 1.1.6 / `upload_video.ps1` 参考实现）：
+
+- 解析顺序：`bvidProfiles` -> 任务 profile -> `defaultProfile`。
+- 绑定不一致、未绑定 BVID 没有 effective profile、API 失败、owner 不一致都失败关闭。
+- 失败时在设置 `biliup:processing:uploading` 和调用 biliup 之前抛出，原始任务 JSON 推入 `biliup:upload-failed`。
+- 状态、失败列表和通知保留 `bvid` 和 effective `profile`。
+
+当前实际配置的 `bvidProfiles` 为空对象，等用户提供目标 BVID 后再填写。仓库内 OBS 脚本已实现上述行为，但 `D:\Documents\Code\python\obsscript` 部署目录尚未更新；需要用户明确说“部署”后再复制并重载。Node-RED flow 尚未接入同样的映射/API 校验。
 
 ## 10. 变更记录
 
@@ -158,3 +180,4 @@ X:\record\OBS\source\.biliup\auth\biliup-6499366.json   # 四野八重樱
 - 2026-12-05：补充 OBS 可读取录制产出路径的关键事实，以及基于该路径的全局配置中心草案。
 - 2026-12-05：确认全局配置中心位于 `X:\record\OBS\source\.biliup\profiles.json`，手动维护，替换 OBS 手动名单，`defaultProfile` 放全局。
 - 2026-12-05：创建 `.biliup\auth`，写入 `biliup-3465585.json`（vicat_47，默认）和 `biliup-6499366.json`（四野八重樱）；`profiles.json` 已写入实际 UID/显示名。
+- 2026-12-05：实现 `bvidProfiles` 绑定：OBS 自动切换/阻止不匹配，`PerfectBili.Common` 增加绑定解析和 `Get-BiliupBvidOwner`，`upload_video.ps1` 对未绑定 BVID 调用 view API 并失败关闭；`profiles.json` 增加空 `bvidProfiles`，等待用户填写实际 BVID。
