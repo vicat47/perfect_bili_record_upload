@@ -2,9 +2,9 @@
 
 ## 状态
 
-本文档定义后续 Node-RED `biliup 直接 v2` flow 如何按 profile 选择 biliup 账号，并校验 BVID 归属。**当前 flow 尚未修改**；在时间窗口完成更新前：
+本文档定义后续 Node-RED `biliup 直传 v2` flow 如何按 profile 选择 biliup 账号，并校验 BVID 归属。**当前 flow 尚未修改**；在时间窗口完成更新前：
 
-- 任务 JSON 中的 `profile` 会被旧 flow 忽略，上传仍使用 flow 当前的默认 cookie。
+- 任务 JSON 中的 `profile` 会被旧 flow 忽略，上传仍使用 flow 当前的默认 cookie（当前为 `<SOURCE_DIR>/cookies.json`）。
 - `bvidProfiles` 不会被旧 flow 读取，BVID/profile 不匹配只会在 biliup 侧暴露。
 - 仓库内 OBS 脚本已实现已绑定 BVID 的自动切换/阻止，但实际部署目录仍是旧版；部署并重载后才会生效。未绑定 BVID 的 view API 校验只存在于仓库内 `upload_video.ps1` 参考实现。
 - 生产直接上传仍由旧 flow 完成；Node-RED 更新前，本变更不会改变生产上传账号。
@@ -14,7 +14,7 @@
 profile 名单、默认账号和 BVID 绑定来自 OBS 录制目录下的：
 
 ```text
-/mnt/record/OBS/source/.biliup/profiles.json
+<SOURCE_DIR>/.biliup/profiles.json
 ```
 
 文件由用户手动维护，示例见 [`profiles.example.json`](./profiles.example.json)：
@@ -76,8 +76,8 @@ profile 名单、默认账号和 BVID 绑定来自 OBS 录制目录下的：
 Node-RED 所在 NAS 使用本地 cookie 目录，例如：
 
 ```text
-/mnt/record/OBS/source/.biliup/auth/biliup-123456789.json
-/mnt/record/OBS/source/.biliup/auth/biliup-987654321.json
+<SOURCE_DIR>/.biliup/auth/biliup-123456789.json
+<SOURCE_DIR>/.biliup/auth/biliup-987654321.json
 ```
 
 规则：

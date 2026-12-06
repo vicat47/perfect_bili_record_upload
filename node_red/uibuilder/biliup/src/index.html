@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>biliup 上传进度</title>
+
+<link rel="stylesheet" href="./index.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>biliup 上传进度</h1><div class="sub">实时读取 biliup 进程 · 每秒刷新</div></div>
+    <span id="status" class="badge off">连接中</span>
+  </header>
+  <section class="hero card">
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 200 200">
+        <defs><linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#2f81f7"/><stop offset="100%" stop-color="#56d364"/></linearGradient></defs>
+        <circle class="ring-bg" cx="100" cy="100" r="84"></circle>
+        <circle id="ring" class="ring-fg" cx="100" cy="100" r="84"></circle>
+      </svg>
+      <div class="ring-center"><div id="percent" class="percent">—</div><div class="ring-label">已完成</div></div>
+    </div>
+    <div class="hero-info">
+      <div class="label">当前文件</div>
+      <div id="filename" class="filename mono">—</div>
+      <div class="meta-row">
+        <div><div class="label">目标稿件</div><div id="bvid" class="mono">—</div></div>
+        <div><div class="label">已上传</div><div id="bytes" class="mono">—</div></div>
+      </div>
+      <div class="progress-line"><div id="bar"></div></div>
+    </div>
+  </section>
+  <section class="stats">
+    <div class="stat card"><div><div class="label">速度</div><div id="speed" class="stat-value">—</div></div><div class="spark"><canvas id="spark" width="240" height="48"></canvas></div></div>
+    <div class="stat card"><div><div class="label">剩余时间</div><div id="eta" class="stat-value">—</div></div><div class="muted">按当前速度估算</div></div>
+    <div class="stat card"><div><div class="label">队列剩余</div><div id="queue" class="stat-value">—</div></div><div class="muted">等待上传</div></div>
+    <div class="stat card"><div><div class="label">失败任务</div><div id="failed" class="stat-value">—</div></div><div class="muted">进入失败队列</div></div>
+  </section>
+  <section class="card queue-card"><div class="section-head"><h2>等待队列</h2><span id="queueCount" class="pill">0</span></div><div id="queueList" class="queue-list"><div class="empty">队列为空</div></div></section>
+  <section class="card queue-card"><div class="section-head"><h2>失败任务</h2><span id="failedCount" class="pill">0</span></div><div id="failedList" class="queue-list"><div class="empty">没有失败任务</div></div></section>
+  <footer id="updated">—</footer>
+</div>
+
+<script src="./index.js" defer></script>
+</body>
+</html>

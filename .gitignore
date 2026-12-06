@@ -13,3 +13,20 @@ output/
 # Python cache
 __pycache__/
 *.pyc
+
+# Node-RED local/build artifacts
+node_red/build/
+node_red/backups/
+node_red/**/*.local.json
+node_red/secrets.local.json
+node_red/**/secrets.local.json
+node_red/deployment.local.json
+node_red/settings.local.js
+node_red/.env
+
+# Local agent skills (private deployment details)
+.opencode/skills/
+
+# Local memory (deployment details, UIDs, host paths)
+MEMORY.md
+MEMORY.local.md

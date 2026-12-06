@@ -1,0 +1,58 @@
+[
+  {
+    "id": "tab-a",
+    "type": "tab",
+    "label": "Tab A",
+    "disabled": false
+  },
+  {
+    "id": "tab-b",
+    "type": "tab",
+    "label": "Tab B"
+  },
+  {
+    "id": "a1",
+    "type": "inject",
+    "z": "tab-a",
+    "wires": [["a2"]]
+  },
+  {
+    "id": "a2",
+    "type": "debug",
+    "z": "tab-a",
+    "wires": []
+  },
+  {
+    "id": "b1",
+    "type": "function",
+    "z": "tab-b",
+    "func": "return msg;",
+    "wires": [[]]
+  },
+  {
+    "id": "sf-1",
+    "type": "subflow",
+    "name": "Sub 1",
+    "in": [{ "x": 0, "y": 0, "wires": [] }],
+    "out": []
+  },
+  {
+    "id": "sfn-1",
+    "type": "debug",
+    "z": "sf-1",
+    "wires": []
+  },
+  {
+    "id": "cfg-1",
+    "type": "redis-config",
+    "name": "cfg",
+    "options": "{}"
+  },
+  {
+    "id": "cfg-2",
+    "type": "mqtt-broker",
+    "name": "mqtt",
+    "broker": "localhost",
+    "port": "1883"
+  }
+]

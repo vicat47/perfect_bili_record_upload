@@ -1,0 +1,416 @@
+{
+  "id": "global",
+  "configs": [
+    {
+      "id": "e4adf0cc3a5b8f79",
+      "type": "mqtt-broker",
+      "name": "巴法云MQTT",
+      "broker": "bemfa.com",
+      "port": "9501",
+      "clientid": "",
+      "autoConnect": true,
+      "usetls": false,
+      "protocolVersion": 4,
+      "keepalive": 60,
+      "cleansession": true,
+      "autoUnsubscribe": true,
+      "birthTopic": "",
+      "birthQos": "0",
+      "birthRetain": "false",
+      "birthPayload": "",
+      "birthMsg": {},
+      "closeTopic": "",
+      "closeQos": "0",
+      "closeRetain": "false",
+      "closePayload": "",
+      "closeMsg": {},
+      "willTopic": "",
+      "willQos": "0",
+      "willRetain": "false",
+      "willPayload": "",
+      "willMsg": {},
+      "userProps": "",
+      "sessionExpiry": "",
+      "_users": [
+        "3e1e3de5207270c9"
+      ]
+    },
+    {
+      "id": "91283762bd885cc2",
+      "type": "redis-config",
+      "name": "40:6379",
+      "options": "{\"host\":\"__NAS_HOST__\",\"port\":6379}",
+      "cluster": false,
+      "optionsType": "json",
+      "_users": [
+        "98a9f310c496f6a8",
+        "821c66abc48eb115",
+        "f2dbf2a857e6416e",
+        "1b7bfa785bac5950",
+        "c411a844380af3c8",
+        "3bbab10e3d1df94c",
+        "87a140caa4f9fbb6",
+        "2c6a18c5c512369d",
+        "aa5b5ede01117ce7",
+        "96f10fad371056e3"
+      ]
+    },
+    {
+      "id": "8f00f017f533554a",
+      "type": "server",
+      "name": "Home Assistant",
+      "version": 5,
+      "addon": false,
+      "rejectUnauthorizedCerts": true,
+      "ha_boolean": "y|yes|true|on|home|open",
+      "connectionDelay": true,
+      "cacheJson": true,
+      "heartbeat": true,
+      "heartbeatInterval": 30,
+      "areaSelector": "friendlyName",
+      "deviceSelector": "friendlyName",
+      "entitySelector": "friendlyName",
+      "statusSeparator": ": ",
+      "statusYear": "hidden",
+      "statusMonth": "short",
+      "statusDay": "numeric",
+      "statusHourCycle": "default",
+      "statusTimeFormat": "h:m",
+      "enableGlobalContextStore": false,
+      "_users": [
+        "87ccb0000f9c8c27",
+        "5af89a840e1e80d7"
+      ]
+    },
+    {
+      "id": "a40f7e50fbcae421",
+      "type": "websocket-client",
+      "path": "ws://__WECHAT_BOT_HOST__:5555",
+      "tls": "",
+      "wholemsg": "true",
+      "hb": "0",
+      "subprotocol": "",
+      "headers": [],
+      "_users": [
+        "4ce0f116a99fcdc7"
+      ]
+    },
+    {
+      "id": "80276cf66ea25fdd",
+      "type": "mqtt-broker",
+      "name": "emqx-mqtt",
+      "broker": "__NAS_HOST__",
+      "port": 1883,
+      "clientid": "node-red-wechat",
+      "autoConnect": true,
+      "usetls": false,
+      "protocolVersion": 4,
+      "keepalive": 60,
+      "cleansession": true,
+      "autoUnsubscribe": true,
+      "birthTopic": "",
+      "birthQos": "0",
+      "birthRetain": "false",
+      "birthPayload": "",
+      "birthMsg": {},
+      "closeTopic": "",
+      "closeQos": "0",
+      "closeRetain": "false",
+      "closePayload": "",
+      "closeMsg": {},
+      "willTopic": "",
+      "willQos": "0",
+      "willRetain": "false",
+      "willPayload": "",
+      "willMsg": {},
+      "userProps": "",
+      "sessionExpiry": "",
+      "_users": [
+        "5fd43008a9cbfdcf"
+      ]
+    }
+  ],
+  "subflows": [
+    {
+      "id": "ee420e824b39ae70",
+      "type": "subflow",
+      "name": "发送微信流程",
+      "info": "",
+      "category": "",
+      "in": [
+        {
+          "x": 60,
+          "y": 120,
+          "wires": [
+            {
+              "id": "2c6b47a5b3e09793"
+            }
+          ]
+        }
+      ],
+      "out": [
+        {
+          "x": 820,
+          "y": 120,
+          "wires": [
+            {
+              "id": "5fd7b7796bfe8577",
+              "port": 0
+            },
+            {
+              "id": "870538257f98c9e2",
+              "port": 0
+            }
+          ]
+        }
+      ],
+      "env": [],
+      "meta": {},
+      "color": "#DDAA99",
+      "configs": [],
+      "nodes": [
+        {
+          "id": "c7f099ca64bd2a0e",
+          "type": "http request",
+          "z": "ee420e824b39ae70",
+          "name": "",
+          "method": "POST",
+          "ret": "txt",
+          "paytoqs": "ignore",
+          "url": "http://__WECHAT_BOT_HOST__:5555/api/sendtxtmsg",
+          "tls": "",
+          "persist": false,
+          "proxy": "",
+          "insecureHTTPParser": false,
+          "authType": "",
+          "senderr": false,
+          "headers": [],
+          "x": 540,
+          "y": 120,
+          "wires": [
+            [
+              "5fd7b7796bfe8577"
+            ]
+          ]
+        },
+        {
+          "id": "2c6b47a5b3e09793",
+          "type": "function",
+          "z": "ee420e824b39ae70",
+          "name": "function 4",
+          "func": "return {\n    payload: {\n        para: {\n            \"id\": `${Date.now()}`,\n            \"type\": 555,\n            \"roomid\": \"null\",\n            \"wxid\": msg.payload.target,\n            \"content\": msg.payload.content,\n            \"nickname\": \"null\",\n            \"ext\": \"null\"\n        }\n    }\n};",
+          "outputs": 1,
+          "timeout": 0,
+          "noerr": 0,
+          "initialize": "",
+          "finalize": "",
+          "libs": [],
+          "x": 180,
+          "y": 120,
+          "wires": [
+            [
+              "c7f099ca64bd2a0e"
+            ]
+          ]
+        },
+        {
+          "id": "5fd7b7796bfe8577",
+          "type": "function",
+          "z": "ee420e824b39ae70",
+          "name": "function 5",
+          "func": "let resp = JSON.parse(msg.payload);\nif (resp.status !== \"SUCCSESSED\") {\n    node.error(\"message send failed\");\n    return;\n}\n\nreturn resp;",
+          "outputs": 1,
+          "timeout": 0,
+          "noerr": 0,
+          "initialize": "",
+          "finalize": "",
+          "libs": [],
+          "x": 700,
+          "y": 120,
+          "wires": [
+            []
+          ]
+        },
+        {
+          "id": "a24137653484ec62",
+          "type": "catch",
+          "z": "ee420e824b39ae70",
+          "name": "捕获错误",
+          "scope": null,
+          "uncaught": false,
+          "x": 540,
+          "y": 180,
+          "wires": [
+            [
+              "870538257f98c9e2"
+            ]
+          ]
+        },
+        {
+          "id": "870538257f98c9e2",
+          "type": "function",
+          "z": "ee420e824b39ae70",
+          "name": "function 3",
+          "func": "node.log(\"消息发送失败\");\nreturn msg;",
+          "outputs": 1,
+          "timeout": 0,
+          "noerr": 0,
+          "initialize": "",
+          "finalize": "",
+          "libs": [],
+          "x": 700,
+          "y": 180,
+          "wires": [
+            []
+          ]
+        },
+        {
+          "id": "e0e597ace61ea8b4",
+          "type": "comment",
+          "z": "ee420e824b39ae70",
+          "name": "",
+          "info": "# 参数列表\n\n```json\n{\n    \"target\": \"\",\n    \"content\": \"\"\n}\n```",
+          "x": 90,
+          "y": 60,
+          "wires": []
+        },
+        {
+          "id": "143fcdb7d4265f86",
+          "type": "delay",
+          "z": "ee420e824b39ae70",
+          "name": "",
+          "pauseType": "rate",
+          "timeout": "5",
+          "timeoutUnits": "seconds",
+          "rate": "1",
+          "nbRateUnits": "3",
+          "rateUnits": "second",
+          "randomFirst": "1",
+          "randomLast": "5",
+          "randomUnits": "seconds",
+          "drop": false,
+          "allowrate": false,
+          "outputs": 1,
+          "x": 360,
+          "y": 120,
+          "wires": [
+            []
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a745524f0308bbd7",
+      "type": "subflow",
+      "name": "推送 Server 酱",
+      "info": "",
+      "category": "",
+      "in": [
+        {
+          "x": 140,
+          "y": 160,
+          "wires": [
+            {
+              "id": "db82549f24fd4765"
+            }
+          ]
+        }
+      ],
+      "out": [
+        {
+          "x": 560,
+          "y": 160,
+          "wires": [
+            {
+              "id": "54566d06cc5a3a9e",
+              "port": 0
+            }
+          ]
+        }
+      ],
+      "env": [],
+      "meta": {},
+      "color": "#DDAA99",
+      "configs": [],
+      "nodes": [
+        {
+          "id": "db82549f24fd4765",
+          "type": "function",
+          "z": "a745524f0308bbd7",
+          "name": "构造消息体",
+          "func": "if (msg.payload?.title === undefined || msg.payload?.title === null) {\n    throw new Error(\"illgal argument\")\n}\n\nreturn {\n    payload: {\n        title: msg.payload.title,\n        desp: msg.payload.desp\n    }\n};",
+          "outputs": 1,
+          "timeout": 0,
+          "noerr": 0,
+          "initialize": "",
+          "finalize": "",
+          "libs": [],
+          "x": 270,
+          "y": 160,
+          "wires": [
+            [
+              "54566d06cc5a3a9e"
+            ]
+          ]
+        },
+        {
+          "id": "54566d06cc5a3a9e",
+          "type": "http request",
+          "z": "a745524f0308bbd7",
+          "name": "",
+          "method": "POST",
+          "ret": "obj",
+          "paytoqs": "ignore",
+          "url": "__SERVERCHAN_URL__",
+          "tls": "",
+          "persist": false,
+          "proxy": "",
+          "insecureHTTPParser": false,
+          "authType": "",
+          "senderr": false,
+          "headers": [
+            {
+              "keyType": "other",
+              "keyValue": "Content-Type",
+              "valueType": "other",
+              "valueValue": "application/json;charset=utf-8"
+            }
+          ],
+          "x": 440,
+          "y": 160,
+          "wires": [
+            [
+              "f828475c3464cf82"
+            ]
+          ]
+        },
+        {
+          "id": "10e65ef39c291851",
+          "type": "comment",
+          "z": "a745524f0308bbd7",
+          "name": "",
+          "info": "# 使用\n\n参数\n\n```json\n{\n    \"title\": \"\",\n    \"desp\": \"\"\n}\n```\n",
+          "x": 170,
+          "y": 60,
+          "wires": []
+        },
+        {
+          "id": "f828475c3464cf82",
+          "type": "debug",
+          "z": "a745524f0308bbd7",
+          "name": "debug 10",
+          "active": true,
+          "tosidebar": true,
+          "console": false,
+          "tostatus": false,
+          "complete": "false",
+          "statusVal": "",
+          "statusType": "auto",
+          "x": 600,
+          "y": 220,
+          "wires": []
+        }
+      ]
+    }
+  ]
+}

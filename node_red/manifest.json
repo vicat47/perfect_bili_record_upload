@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-06T04:44:49.149Z",
+  "source": "api",
+  "nodeRedVersion": "4.1.2",
+  "palette": {
+    "node-red-contrib-home-assistant-websocket": "~0.75.0",
+    "node-red-contrib-redis": "~1.4.0",
+    "node-red-contrib-uibuilder": "~7.4.3"
+  },
+  "tabs": [
+    {
+      "id": "f0c76ad69d7dd222",
+      "label": "流程 1",
+      "file": "flows\\f0c76ad69d7dd222-流程-1.json",
+      "repoHash": "a024f2c1147ebf62a361deb05ea5df3080d90b8adafd490cb31bd4433562d810",
+      "liveHash": "a024f2c1147ebf62a361deb05ea5df3080d90b8adafd490cb31bd4433562d810"
+    },
+    {
+      "id": "2c036c2de175e232",
+      "label": "电脑操作",
+      "file": "flows\\2c036c2de175e232-电脑操作.json",
+      "repoHash": "78697acf9a5e15b47a4a50e6dba14419ca817cacba55b670967b1a60721ecd78",
+      "liveHash": "78697acf9a5e15b47a4a50e6dba14419ca817cacba55b670967b1a60721ecd78"
+    },
+    {
+      "id": "a9b50eba3aca96ad",
+      "label": "biliup",
+      "file": "flows\\a9b50eba3aca96ad-biliup.json",
+      "repoHash": "20d5ebb36dba688f1a850f44750c30199c8482371516239ea4f45a4edf43056b",
+      "liveHash": "a6e3d840c9b13a48c4b614de583ba3cb6d4e9bd7f187dfdb1ba718b363efb9cd"
+    },
+    {
+      "id": "6a4783cb4a0d0e97",
+      "label": "发送微信消息",
+      "file": "flows\\6a4783cb4a0d0e97-发送微信消息.json",
+      "repoHash": "ccbfd413e2ef7085da5771724e7c8a4b9db01a263b5b7883a11f200174d18882",
+      "liveHash": "95a4f680042171b76bce4b2e4500bb57627b3b573557003fb9b9795e8e39b573"
+    },
+    {
+      "id": "7e136f3e3e7d67be",
+      "label": "检测小v女仆存活状态",
+      "file": "flows\\7e136f3e3e7d67be-检测小v女仆存活状态.json",
+      "repoHash": "04367bf476b5e20d114b98ce646ddd01b9a8a2dcd906ad3bcbe8f96a32a7537b",
+      "liveHash": "64e560b023eb93ad943ff292ee207330575926f41f4be4f142136b2947834f69"
+    },
+    {
+      "id": "478da32c6371f90c",
+      "label": "biliup 直传 v2",
+      "file": "flows\\478da32c6371f90c-biliup-直传-v2.json",
+      "repoHash": "f0e216ee325dd89e53f7490b72ac8104e5bb6c240c9b58bb022b9f690b22b9de",
+      "liveHash": "7665e21d599d0816905656c7630285ad79c2158928c6a334f9a796190bf77a82"
+    }
+  ],
+  "global": {
+    "file": "global.json",
+    "repoHash": "893d43b310d586973162bbefc0e9ae17d7b80af37e7f86ef31494cd465bf3158",
+    "liveHash": "4d6d0be908c35efa1e367b4c7f2d76fa6db2ee4ee4513642ff9bc0ef9be7c54a"
+  },
+  "counts": {
+    "tabs": 6,
+    "nodes": 120
+  }
+}

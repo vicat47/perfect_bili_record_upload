@@ -1,0 +1,14 @@
+[
+  {
+    "id": "tab-p",
+    "type": "tab",
+    "label": "Placeholder"
+  },
+  {
+    "id": "p1",
+    "type": "debug",
+    "z": "tab-p",
+    "target": "__WECHAT_WXID_1__",
+    "wires": []
+  }
+]

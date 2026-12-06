@@ -1,0 +1,344 @@
+{
+  "id": "6a4783cb4a0d0e97",
+  "label": "发送微信消息",
+  "disabled": false,
+  "info": "",
+  "env": [],
+  "nodes": [
+    {
+      "id": "b4a879b0b15a4f98",
+      "type": "http in",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "url": "/hooks/:type/message",
+      "method": "post",
+      "upload": false,
+      "skipBodyParsing": false,
+      "swaggerDoc": "",
+      "x": 160,
+      "y": 160,
+      "wires": [
+        [
+          "8b4cd78a26bc6c3c"
+        ]
+      ]
+    },
+    {
+      "id": "fdcd389ae3b92eca",
+      "type": "http response",
+      "z": "6a4783cb4a0d0e97",
+      "name": "响应消息",
+      "statusCode": "",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "x": 1260,
+      "y": 160,
+      "wires": []
+    },
+    {
+      "id": "22b80422220d5375",
+      "type": "function",
+      "z": "6a4783cb4a0d0e97",
+      "name": "检测发送状态",
+      "func": "if (msg.status !== \"SUCCSESSED\") {\n    node.error(\"message send failed\" + JSON.stringify(msg));\n    throw new Error(\"message send failed\" + JSON.stringify(msg));\n}\n\nlet req = flow.get(\"income-request\");\nreq.statusCode = 200;\nreq.payload = {\n    code: 0,\n    message: \"success\"\n}\nreturn req;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 880,
+      "y": 160,
+      "wires": [
+        [
+          "fdcd389ae3b92eca"
+        ]
+      ]
+    },
+    {
+      "id": "15e43afe333e5965",
+      "type": "subflow:ee420e824b39ae70",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "x": 680,
+      "y": 160,
+      "wires": [
+        [
+          "22b80422220d5375"
+        ]
+      ],
+      "subflow": "ee420e824b39ae70"
+    },
+    {
+      "id": "82ece084a788452d",
+      "type": "inject",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "props": [
+        {
+          "p": "payload"
+        },
+        {
+          "p": "req.headers",
+          "v": "{\"authorization\":\"Bearer __AUTH_TOKEN_1__\"}",
+          "vt": "json"
+        }
+      ],
+      "repeat": "",
+      "crontab": "",
+      "once": false,
+      "onceDelay": 0.1,
+      "topic": "",
+      "payload": "{\"target\":\"__WECHAT_WXID_1__\",\"content\":\"123456\"}",
+      "payloadType": "json",
+      "x": 510,
+      "y": 100,
+      "wires": [
+        [
+          "15e43afe333e5965"
+        ]
+      ]
+    },
+    {
+      "id": "1f1c8211898dbd75",
+      "type": "comment",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "info": "# 使用\n\n- 渲染、推送流程\n",
+      "x": 90,
+      "y": 100,
+      "wires": []
+    },
+    {
+      "id": "8b4cd78a26bc6c3c",
+      "type": "function",
+      "z": "6a4783cb4a0d0e97",
+      "name": "function 6",
+      "func": "flow.set(\"income-request\", msg);\n\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 360,
+      "y": 160,
+      "wires": [
+        [
+          "1b304664f2c00de4",
+          "690ad2f33af62064"
+        ]
+      ]
+    },
+    {
+      "id": "5ddf1156350f716a",
+      "type": "catch",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "scope": null,
+      "uncaught": false,
+      "x": 680,
+      "y": 100,
+      "wires": [
+        [
+          "8662bad108501e89"
+        ]
+      ]
+    },
+    {
+      "id": "8662bad108501e89",
+      "type": "function",
+      "z": "6a4783cb4a0d0e97",
+      "name": "读取进入的请求",
+      "func": "let req = flow.get(\"income-request\");\nreq.statusCode = 500;\nreq.payload = {\n    msg: msg.error\n}\nreq.payload = {\n    code: 500,\n    message: msg.error\n}\nreturn req;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 880,
+      "y": 100,
+      "wires": [
+        [
+          "fdcd389ae3b92eca"
+        ]
+      ]
+    },
+    {
+      "id": "1b304664f2c00de4",
+      "type": "switch",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "property": "req.params.type",
+      "propertyType": "msg",
+      "rules": [
+        {
+          "t": "eq",
+          "v": "wechat",
+          "vt": "str"
+        },
+        {
+          "t": "eq",
+          "v": "serverchan",
+          "vt": "str"
+        }
+      ],
+      "checkall": "true",
+      "repair": false,
+      "outputs": 2,
+      "x": 510,
+      "y": 160,
+      "wires": [
+        [
+          "15e43afe333e5965"
+        ],
+        [
+          "f7d8db354f6e5b34"
+        ]
+      ]
+    },
+    {
+      "id": "6d16b749cfe38b4a",
+      "type": "subflow:a745524f0308bbd7",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "x": 880,
+      "y": 220,
+      "wires": [
+        [
+          "1028d6cc95b46f76"
+        ]
+      ],
+      "subflow": "a745524f0308bbd7"
+    },
+    {
+      "id": "f7d8db354f6e5b34",
+      "type": "function",
+      "z": "6a4783cb4a0d0e97",
+      "name": "构造 server 酱发送",
+      "func": "\nreturn {\n    payload: {\n        title: \"test\",\n        desp: msg.payload.content\n    }\n};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 690,
+      "y": 220,
+      "wires": [
+        [
+          "6d16b749cfe38b4a"
+        ]
+      ]
+    },
+    {
+      "id": "1028d6cc95b46f76",
+      "type": "function",
+      "z": "6a4783cb4a0d0e97",
+      "name": "构造发送内容",
+      "func": "let req = flow.get(\"income-request\");\nreq.statusCode = 200;\nreq.payload = {\n    code: 0,\n    message: \"success\"\n}\nreturn req;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1080,
+      "y": 220,
+      "wires": [
+        [
+          "fdcd389ae3b92eca"
+        ]
+      ]
+    },
+    {
+      "id": "690ad2f33af62064",
+      "type": "debug",
+      "z": "6a4783cb4a0d0e97",
+      "name": "debug 7",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "false",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 500,
+      "y": 240,
+      "wires": []
+    },
+    {
+      "id": "4ce0f116a99fcdc7",
+      "type": "websocket in",
+      "z": "6a4783cb4a0d0e97",
+      "name": "小v女仆",
+      "server": "",
+      "client": "a40f7e50fbcae421",
+      "x": 350,
+      "y": 360,
+      "wires": [
+        [
+          "99512c2c0bcfafa4",
+          "18cc2a7a34af674d"
+        ]
+      ]
+    },
+    {
+      "id": "99512c2c0bcfafa4",
+      "type": "debug",
+      "z": "6a4783cb4a0d0e97",
+      "name": "debug 9",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "true",
+      "targetType": "full",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 500,
+      "y": 300,
+      "wires": []
+    },
+    {
+      "id": "5fd43008a9cbfdcf",
+      "type": "mqtt out",
+      "z": "6a4783cb4a0d0e97",
+      "name": "",
+      "topic": "/wechat/__WECHAT_WXID_2__",
+      "qos": "1",
+      "retain": "",
+      "respTopic": "",
+      "contentType": "",
+      "userProps": "",
+      "correl": "",
+      "expiry": "",
+      "broker": "80276cf66ea25fdd",
+      "x": 720,
+      "y": 360,
+      "wires": []
+    },
+    {
+      "id": "18cc2a7a34af674d",
+      "type": "function",
+      "z": "6a4783cb4a0d0e97",
+      "name": "构造消息",
+      "func": "\nreturn {\n    payload: msg\n};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 500,
+      "y": 360,
+      "wires": [
+        [
+          "5fd43008a9cbfdcf"
+        ]
+      ]
+    }
+  ]
+}

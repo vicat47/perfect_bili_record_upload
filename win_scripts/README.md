@@ -48,7 +48,7 @@ Copy-Item .\upload.config.example.psd1 .\upload.config.psd1
 
 两个脚本默认读取 `render.config.psd1`，可用 `-RedisHost` / `-RedisPort` / `-RedisDatabase` / `-RedisCliPath` 覆盖，支持 `-DryRun` 预览写入。上传机只部署了 `upload.config.psd1` 时，可加 `-ConfigPath .\upload.config.psd1`。
 
-**注意**：当前生产上传由 NAS 上的 Node-RED `biliup 直接 v2` flow 完成，该 flow 尚未检查开关。Node-RED 更新前，`upload_switch.ps1 -Off` 不会停止生产上传；插件总开关只能阻止 OBS 新增任务，已入队任务仍会被上传。对接契约见 [`../docs/node-red-switches.md`](../docs/node-red-switches.md)。
+**注意**：当前生产上传由 NAS 上的 Node-RED `biliup 直传 v2` flow 完成，该 flow 尚未检查开关。Node-RED 更新前，`upload_switch.ps1 -Off` 不会停止生产上传；插件总开关只能阻止 OBS 新增任务，已入队任务仍会被上传。对接契约见 [`../docs/node-red-switches.md`](../docs/node-red-switches.md)。
 
 OBS 属性面板还提供本地自动入队开关和 profile 选择，说明见 [`../obs_scripts/README.md`](../obs_scripts/README.md)。
 
@@ -57,7 +57,7 @@ OBS 属性面板还提供本地自动入队开关和 profile 选择，说明见 
 profile 使用 B 站 UID 字符串，例如 `123456789`。OBS、上传端和 Node-RED 共享同一份手动维护的配置：
 
 ```text
-X:\record\OBS\source\.biliup\profiles.json
+<SOURCE_DIR>\.biliup\profiles.json
 ```
 
 格式和示例见 [`../docs/profiles.example.json`](../docs/profiles.example.json)：
@@ -80,8 +80,8 @@ X:\record\OBS\source\.biliup\profiles.json
 `upload.config.psd1` 中配置：
 
 ```powershell
-ProfileConfigPath = 'X:\record\OBS\source\.biliup\profiles.json'
-CookieDirectory   = 'X:\record\OBS\source\.biliup\auth'
+ProfileConfigPath = '<SOURCE_DIR>\.biliup\profiles.json'
+CookieDirectory   = '<SOURCE_DIR>\.biliup\auth'
 # 可选：特殊账号显式映射
 # Profiles = @{ '123456789' = @{ CookieFile = '...\cookies.json' } }
 ```
@@ -135,7 +135,7 @@ CookieDirectory   = 'X:\record\OBS\source\.biliup\auth'
 .\upload_video.ps1
 ```
 
-当前上传由 NAS 上的 Node-RED `biliup 直接 v2` 流程处理，从 `biliup:render-list` 阻塞取任务。旧的 `biliup:upload-list` 流程已禁用；`upload_video.ps1` 仅保留作历史备用。
+当前上传由 NAS 上的 Node-RED `biliup 直传 v2` 流程处理，从 `biliup:render-list` 阻塞取任务。旧的 `biliup:upload-list` 流程已禁用；`upload_video.ps1` 仅保留作历史备用。
 
 `upload_video.ps1` 每轮 `BLPOP` 前检查 `biliup:plugin-enabled` 和 `biliup:upload-enabled`，任一停用时不消费任务；使用 5 秒超时轮询，开关恢复后自动继续。
 
@@ -155,7 +155,7 @@ CookieDirectory   = 'X:\record\OBS\source\.biliup\auth'
 BV1xxxxxxxxx
 ```
 
-拖拽脚本只是调用 `enqueue_render.ps1`，Redis 地址来自 `render.config.psd1`，不再需要 `REDIS_ADDRESS` 环境变量。当前 `biliup:render-list` 由 Node-RED `biliup 直接 v2` 直接上传，不再经过 Windows 渲染 worker。
+拖拽脚本只是调用 `enqueue_render.ps1`，Redis 地址来自 `render.config.psd1`，不再需要 `REDIS_ADDRESS` 环境变量。当前 `biliup:render-list` 由 Node-RED `biliup 直传 v2` 直接上传，不再经过 Windows 渲染 worker。
 
 ## RenderVideo 模块
 
@@ -192,9 +192,9 @@ Split-Video -InputPath .\a.mkv -TimePoint 10:00, 20:00 |
 ```
 
 - 每个产物生成一条 JSON，按分段编号顺序 `RPUSH` 到 `biliup:render-list`（`Add-UploadQueue` 的默认队列）。
-- 队列项默认只有 `filename` 和 `bvid`；传 `-Profile` 时增加 `profile` UID；需要额外字段时用 `-Metadata`，例如 `-Metadata @{ path = '/mnt/record/OBS/source/a_split_1.mkv' }`。`-Metadata` 不能覆盖 `filename` / `bvid` / `profile`。
+- 队列项默认只有 `filename` 和 `bvid`；传 `-Profile` 时增加 `profile` UID；需要额外字段时用 `-Metadata`，例如 `-Metadata @{ path = '<SOURCE_DIR>/a_split_1.mkv' }`。`-Metadata` 不能覆盖 `filename` / `bvid` / `profile`。
 - `filename` 默认写文件名（`-FileNameStyle Leaf`）。NAS 上的 Node-RED 上传流程只接受文件名，不接受 `X:\...` 绝对路径；需要绝对路径时显式加 `-FileNameStyle FullName`。
-- 拆分产物需要放在上传流程的 `SOURCE_DIR`（默认 `/mnt/record/OBS/source`，Windows 侧是 `X:\record\OBS\source`）下，否则上传端找不到文件。
+- 拆分产物需要放在上传流程的 `SOURCE_DIR`（默认 `<SOURCE_DIR>`，Windows 侧是 `<SOURCE_DIR>`）下，否则上传端找不到文件。
 - `-WhatIf` 只显示队列项，不连接 Redis；`-PassThru` 返回每条队列项。
 - 入队失败后可以只重试入队，不用重新拆分：
 

@@ -1,0 +1,232 @@
+{
+  "id": "7e136f3e3e7d67be",
+  "label": "检测小v女仆存活状态",
+  "disabled": false,
+  "info": "",
+  "env": [],
+  "nodes": [
+    {
+      "id": "e3949d172a2f6489",
+      "type": "function",
+      "z": "7e136f3e3e7d67be",
+      "name": "构造消息体",
+      "func": "return {\n    payload: {\n        \"para\": {\n            \"id\": Date.now(),\n            \"type\": 6500,\n            \"roomid\": \"\",\n            \"wxid\": \"\",\n            \"content\": \"\",\n            \"nickname\": \"\",\n            \"ext\": \"\"\n        }\n    }\n};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "// 部署节点后，此处添加的代码将运行一次。 \nflow.set(\"wechat-health\", \"SUCCSESSED\");",
+      "finalize": "",
+      "libs": [],
+      "x": 490,
+      "y": 180,
+      "wires": [
+        [
+          "6adc7627f801bd29"
+        ]
+      ]
+    },
+    {
+      "id": "6adc7627f801bd29",
+      "type": "http request",
+      "z": "7e136f3e3e7d67be",
+      "name": "检测微信状态",
+      "method": "POST",
+      "ret": "obj",
+      "paytoqs": "ignore",
+      "url": "http://__WECHAT_BOT_HOST__:5555/api/get_personal_info",
+      "tls": "",
+      "persist": false,
+      "proxy": "",
+      "insecureHTTPParser": false,
+      "authType": "",
+      "senderr": false,
+      "headers": [],
+      "x": 680,
+      "y": 180,
+      "wires": [
+        [
+          "fcdd823a16a7fd57"
+        ]
+      ]
+    },
+    {
+      "id": "fcdd823a16a7fd57",
+      "type": "function",
+      "z": "7e136f3e3e7d67be",
+      "name": "处理微信响应",
+      "func": "let lastStatus = flow.get(\"wechat-health\")\n\nif (msg.payload.status !== \"SUCCSESSED\") {\n    if (lastStatus === \"SUCCSESSED\") {\n        flow.set(\"first-alarm\", {\n            time: Date.now(),\n            info: \"发生无法连接wechat-bot\"\n        });\n        node.warn(\"首发！\");\n    }\n    flow.set(\"wechat-health\", \"health\");\n    return msg;\n}\n\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 880,
+      "y": 180,
+      "wires": [
+        [
+          "5f7f2d0ffadcf528"
+        ]
+      ]
+    },
+    {
+      "id": "5f7f2d0ffadcf528",
+      "type": "function",
+      "z": "7e136f3e3e7d67be",
+      "name": "构造首发告警",
+      "func": "let firstAlarm = flow.get(\"first-alarm\");\nif (firstAlarm !== undefined && firstAlarm !== null) {\n    return {\n        payload: {\n            title: \"【helthcheck】服务告警\",\n            desp: `小v女仆于 ${firstAlarm.time} 无法连接，请及时检查状态。`\n        }\n    }\n}\nreturn;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1080,
+      "y": 180,
+      "wires": [
+        [
+          "e784fc7bc87e4932"
+        ]
+      ]
+    },
+    {
+      "id": "e784fc7bc87e4932",
+      "type": "subflow:a745524f0308bbd7",
+      "z": "7e136f3e3e7d67be",
+      "name": "",
+      "x": 1280,
+      "y": 180,
+      "wires": [
+        [
+          "df7e485ebd05fc60"
+        ]
+      ],
+      "subflow": "a745524f0308bbd7"
+    },
+    {
+      "id": "96a86d1840c951c4",
+      "type": "inject",
+      "z": "7e136f3e3e7d67be",
+      "name": "",
+      "props": [
+        {
+          "p": "payload"
+        }
+      ],
+      "repeat": "",
+      "crontab": "",
+      "once": false,
+      "onceDelay": 0.1,
+      "topic": "",
+      "payload": "{\"title\":\"测试\",\"desp\":\"node-red 测试消息推送\"}",
+      "payloadType": "json",
+      "x": 1110,
+      "y": 240,
+      "wires": [
+        [
+          "e784fc7bc87e4932"
+        ]
+      ]
+    },
+    {
+      "id": "3a87ed49747d64c1",
+      "type": "inject",
+      "z": "7e136f3e3e7d67be",
+      "name": "",
+      "props": [
+        {
+          "p": "payload"
+        },
+        {
+          "p": "topic",
+          "vt": "str"
+        }
+      ],
+      "repeat": "120",
+      "crontab": "",
+      "once": true,
+      "onceDelay": "0.1",
+      "topic": "",
+      "payload": "",
+      "payloadType": "date",
+      "x": 320,
+      "y": 180,
+      "wires": [
+        [
+          "e3949d172a2f6489"
+        ]
+      ]
+    },
+    {
+      "id": "df7e485ebd05fc60",
+      "type": "function",
+      "z": "7e136f3e3e7d67be",
+      "name": "移除首发告警",
+      "func": "flow.set(\"first-alarm\", undefined);\nreturn msg;",
+      "outputs": 0,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1480,
+      "y": 180,
+      "wires": []
+    },
+    {
+      "id": "18eedf36764172d9",
+      "type": "catch",
+      "z": "7e136f3e3e7d67be",
+      "name": "",
+      "scope": [
+        "6adc7627f801bd29"
+      ],
+      "uncaught": false,
+      "x": 520,
+      "y": 120,
+      "wires": [
+        [
+          "d2bee4fed11139f8"
+        ]
+      ]
+    },
+    {
+      "id": "af8a26c038de4149",
+      "type": "debug",
+      "z": "7e136f3e3e7d67be",
+      "name": "debug 6",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "payload",
+      "targetType": "msg",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 860,
+      "y": 120,
+      "wires": []
+    },
+    {
+      "id": "d2bee4fed11139f8",
+      "type": "function",
+      "z": "7e136f3e3e7d67be",
+      "name": "注入失败",
+      "func": "return {\n    payload: {\n        status: \"FAILURE\"\n    }\n};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 700,
+      "y": 120,
+      "wires": [
+        [
+          "af8a26c038de4149",
+          "fcdd823a16a7fd57"
+        ]
+      ]
+    }
+  ]
+}

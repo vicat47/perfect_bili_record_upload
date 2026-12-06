@@ -1,0 +1,123 @@
+{
+  "id": "f0c76ad69d7dd222",
+  "label": "流程 1",
+  "disabled": false,
+  "info": "",
+  "env": [],
+  "nodes": [
+    {
+      "id": "29bc202712252f83",
+      "type": "http in",
+      "z": "f0c76ad69d7dd222",
+      "name": "",
+      "url": "/dataease/test",
+      "method": "get",
+      "upload": false,
+      "swaggerDoc": "",
+      "x": 430,
+      "y": 180,
+      "wires": [
+        [
+          "ad274f523874c1ce"
+        ]
+      ]
+    },
+    {
+      "id": "ad274f523874c1ce",
+      "type": "function",
+      "z": "f0c76ad69d7dd222",
+      "name": "function 1",
+      "func": "msg.payload = {\n    name: \"张三\",\n    age: 18\n}\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 640,
+      "y": 180,
+      "wires": [
+        [
+          "8d2216f56170dce9"
+        ]
+      ]
+    },
+    {
+      "id": "8d2216f56170dce9",
+      "type": "http response",
+      "z": "f0c76ad69d7dd222",
+      "name": "",
+      "statusCode": "",
+      "headers": {},
+      "x": 810,
+      "y": 180,
+      "wires": []
+    },
+    {
+      "id": "bff719e5fa4312d0",
+      "type": "http in",
+      "z": "f0c76ad69d7dd222",
+      "name": "",
+      "url": "/dataease/test1",
+      "method": "get",
+      "upload": false,
+      "swaggerDoc": "",
+      "x": 430,
+      "y": 260,
+      "wires": [
+        [
+          "3c78e72298ca4001",
+          "d344ad1ca2cc5da7"
+        ]
+      ]
+    },
+    {
+      "id": "79b9ddfb1d212877",
+      "type": "http response",
+      "z": "f0c76ad69d7dd222",
+      "name": "",
+      "statusCode": "",
+      "headers": {},
+      "x": 810,
+      "y": 260,
+      "wires": []
+    },
+    {
+      "id": "3c78e72298ca4001",
+      "type": "debug",
+      "z": "f0c76ad69d7dd222",
+      "name": "debug 2",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "payload",
+      "targetType": "msg",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 640,
+      "y": 320,
+      "wires": []
+    },
+    {
+      "id": "d344ad1ca2cc5da7",
+      "type": "function",
+      "z": "f0c76ad69d7dd222",
+      "name": "function 2",
+      "func": "msg.payload = undefined;\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 640,
+      "y": 260,
+      "wires": [
+        [
+          "79b9ddfb1d212877"
+        ]
+      ]
+    }
+  ]
+}

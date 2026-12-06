@@ -1,0 +1,47 @@
+[
+  {
+    "id": "tab-a",
+    "type": "tab",
+    "label": "Tab A",
+    "disabled": false
+  },
+  {
+    "id": "tab-b",
+    "type": "tab",
+    "label": "Tab B"
+  },
+  {
+    "id": "a1",
+    "type": "inject",
+    "z": "tab-a",
+    "name": "a1",
+    "payload": "one",
+    "wires": [[]]
+  },
+  {
+    "id": "b1",
+    "type": "debug",
+    "z": "tab-b",
+    "name": "b1",
+    "wires": []
+  },
+  {
+    "id": "cfg-1",
+    "type": "redis-config",
+    "name": "cfg",
+    "options": "{}"
+  },
+  {
+    "id": "sf-1",
+    "type": "subflow",
+    "name": "Sub 1",
+    "in": [],
+    "out": []
+  },
+  {
+    "id": "sfn-1",
+    "type": "debug",
+    "z": "sf-1",
+    "wires": []
+  }
+]

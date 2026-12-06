@@ -31,7 +31,7 @@ flowchart LR
     UW -->|biliup append| BILI[Bilibili]
 ```
 
-> 当前生产链路已改为 OBS/脚本直接入队 `biliup:render-list`，由 NAS 上的 Node-RED `biliup 直接 v2` 上传；上面的渲染/上传 worker 流程属于历史说明。当前架构以 [`docs/architecture.md`](./docs/architecture.md) 为准。
+> 当前生产链路已改为 OBS/脚本直接入队 `biliup:render-list`，由 NAS 上的 Node-RED `biliup 直传 v2` 上传；上面的渲染/上传 worker 流程属于历史说明。当前架构以 [`docs/architecture.md`](./docs/architecture.md) 为准。
 
 ![流程图](./README.assets/flow.drawio.svg)
 
@@ -125,10 +125,10 @@ Copy-Item .\upload.config.example.psd1 .\upload.config.psd1
 OBS 属性面板还提供本地开关和 profile 选择：
 
 - 本地开关 `Auto enqueue recordings` 与 Redis `biliup:plugin-enabled` 取 AND；本地开关只影响当前 OBS。
-- OBS 从 `X:\record\OBS\source\.biliup\profiles.json` 读取 profile 名单，显示 `用户名 (UID)`；选择 `(uploader default)` 时不写 `profile`。
+- OBS 从 `<SOURCE_DIR>\.biliup\profiles.json` 读取 profile 名单，显示 `用户名 (UID)`；选择 `(uploader default)` 时不写 `profile`。
 - `profiles.json` 由用户手动维护，包含 `defaultProfile`、`profiles` 和可选的 `bvidProfiles`（BVID -> UID）；修改后在 OBS 点 `Reload profiles from config` 或重载脚本。
 - 仓库内 OBS 脚本会在 BVID 已绑定时自动切换/锁定绑定 UID；停止录制仍不一致时跳过入队（部署并重载后生效）。未绑定 BVID 由上传端调用 view API 校验 owner。
-- 登录状态放在 `X:\record\OBS\source\.biliup\auth\biliup-<UID>.json`，由上传端读取，OBS 不读取 cookie。
+- 登录状态放在 `<SOURCE_DIR>\.biliup\auth\biliup-<UID>.json`，由上传端读取，OBS 不读取 cookie。
 - profile 值是 B 站 UID；Node-RED 更新前只会写入队列，不改变上传账号，也不会校验 BVID 绑定。
 
 示例见 [`docs/profiles.example.json`](./docs/profiles.example.json)，说明见 [`obs_scripts/README.md`](./obs_scripts/README.md)。
@@ -140,7 +140,7 @@ OBS 属性面板还提供本地开关和 profile 选择：
 .\win_scripts\upload_switch.ps1 -Off
 ```
 
-当前生产上传由 NAS 上的 Node-RED `biliup 直接 v2` flow 完成，该 flow 尚未检查开关。Node-RED 更新前，上传开关不会阻止生产上传，插件总开关只能阻止 OBS 新增任务。详见 [`docs/node-red-switches.md`](./docs/node-red-switches.md)。
+当前生产上传由 NAS 上的 Node-RED `biliup 直传 v2` flow 完成，该 flow 尚未检查开关。Node-RED 更新前，上传开关不会阻止生产上传，插件总开关只能阻止 OBS 新增任务。详见 [`docs/node-red-switches.md`](./docs/node-red-switches.md)。
 
 ## 主要组件
 
@@ -205,6 +205,7 @@ Test-RenderEnvironment | Format-List
 ## 文档
 
 - [架构与数据流](./docs/architecture.md)
+- [Node-RED 资产纳管](./node_red/README.md)
 - [Node-RED 开关对接说明](./docs/node-red-switches.md)
 - [RenderVideo 模块设计](./docs/render-video-module.md)
 - [FFmpeg 历史命令](./docs/ffmpeg-notes.md)

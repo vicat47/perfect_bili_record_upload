@@ -1,0 +1,14 @@
+[
+  {
+    "id": "tab-fn",
+    "type": "tab",
+    "label": "Bad function"
+  },
+  {
+    "id": "fn-bad",
+    "type": "function",
+    "z": "tab-fn",
+    "func": "if (",
+    "wires": []
+  }
+]

@@ -1,0 +1,13 @@
+[
+  {
+    "id": "dup",
+    "type": "tab",
+    "label": "Duplicate"
+  },
+  {
+    "id": "dup",
+    "type": "debug",
+    "z": "dup",
+    "wires": []
+  }
+]

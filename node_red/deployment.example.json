@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "baseUrl": "http://<node-red-host>:21880",
+  "sshHost": "root@<nas-host>",
+  "container": "<node-red-container>",
+  "redisContainer": "<redis-container>",
+  "dataDir": "<node-red-data-dir>",
+  "values": {
+    "__NAS_HOST__": "<NAS host>",
+    "__WECHAT_BOT_HOST__": "<WeChat bot host>",
+    "__SOURCE_DIR__": "<source directory>",
+    "__BILIUP_BIN__": "<biliup binary>",
+    "__COOKIES_PATH__": "<cookies file>",
+    "__LEGACY_OUTPUT_DIR__": "<legacy output directory>",
+    "__LEGACY_OUTPUT_DIR_CN__": "<legacy output directory (Chinese)>",
+    "__LEGACY_COOKIES_PATH__": "<legacy cookies file>"
+  }
+}

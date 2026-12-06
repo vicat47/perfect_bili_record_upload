@@ -1,0 +1,14 @@
+[
+  {
+    "id": "tab-secret",
+    "type": "tab",
+    "label": "Sensitive"
+  },
+  {
+    "id": "secret-1",
+    "type": "http request",
+    "z": "tab-secret",
+    "url": "https://sctapi.ftqq.com/SCT123456789.send",
+    "wires": []
+  }
+]

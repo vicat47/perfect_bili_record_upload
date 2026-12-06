@@ -1,0 +1,179 @@
+{
+  "id": "2c036c2de175e232",
+  "label": "电脑操作",
+  "disabled": false,
+  "info": "",
+  "env": [],
+  "nodes": [
+    {
+      "id": "3e1e3de5207270c9",
+      "type": "mqtt in",
+      "z": "2c036c2de175e232",
+      "name": "济南电脑",
+      "topic": "jinanComputer001",
+      "qos": "1",
+      "datatype": "auto-detect",
+      "broker": "e4adf0cc3a5b8f79",
+      "nl": false,
+      "rap": true,
+      "rh": 0,
+      "inputs": 0,
+      "x": 160,
+      "y": 120,
+      "wires": [
+        [
+          "dda85c4b104338c5",
+          "b2e23632188e6627"
+        ]
+      ],
+      "info": "从巴法云订阅的 mqtt 消息"
+    },
+    {
+      "id": "dda85c4b104338c5",
+      "type": "debug",
+      "z": "2c036c2de175e232",
+      "name": "debug 1",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "false",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 320,
+      "y": 60,
+      "wires": []
+    },
+    {
+      "id": "b2e23632188e6627",
+      "type": "switch",
+      "z": "2c036c2de175e232",
+      "name": "操作分流",
+      "property": "payload",
+      "propertyType": "msg",
+      "rules": [
+        {
+          "t": "eq",
+          "v": "on",
+          "vt": "str"
+        },
+        {
+          "t": "eq",
+          "v": "off",
+          "vt": "str"
+        }
+      ],
+      "checkall": "true",
+      "repair": false,
+      "outputs": 2,
+      "x": 320,
+      "y": 120,
+      "wires": [
+        [
+          "8a02fdef429e3b90",
+          "87ccb0000f9c8c27"
+        ],
+        [
+          "78406717d3a67909",
+          "5af89a840e1e80d7"
+        ]
+      ]
+    },
+    {
+      "id": "8a02fdef429e3b90",
+      "type": "debug",
+      "z": "2c036c2de175e232",
+      "name": "on",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "payload",
+      "targetType": "msg",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 470,
+      "y": 40,
+      "wires": []
+    },
+    {
+      "id": "78406717d3a67909",
+      "type": "debug",
+      "z": "2c036c2de175e232",
+      "name": "off",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "payload",
+      "targetType": "msg",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 470,
+      "y": 200,
+      "wires": []
+    },
+    {
+      "id": "87ccb0000f9c8c27",
+      "type": "api-call-service",
+      "z": "2c036c2de175e232",
+      "name": "打开电脑",
+      "server": "8f00f017f533554a",
+      "version": 7,
+      "debugenabled": true,
+      "action": "script.turn_on",
+      "floorId": [],
+      "areaId": [],
+      "deviceId": [],
+      "entityId": [
+        "script.computer"
+      ],
+      "labelId": [],
+      "data": "",
+      "dataType": "jsonata",
+      "mergeContext": "",
+      "mustacheAltTags": false,
+      "outputProperties": [],
+      "queue": "none",
+      "blockInputOverrides": true,
+      "domain": "script",
+      "service": "turn_on",
+      "x": 480,
+      "y": 100,
+      "wires": [
+        []
+      ]
+    },
+    {
+      "id": "5af89a840e1e80d7",
+      "type": "api-call-service",
+      "z": "2c036c2de175e232",
+      "name": "关闭电脑",
+      "server": "8f00f017f533554a",
+      "version": 7,
+      "debugenabled": false,
+      "action": "button.press",
+      "floorId": [],
+      "areaId": [],
+      "deviceId": [],
+      "entityId": [
+        "button.vicat_pc_shutdown"
+      ],
+      "labelId": [],
+      "data": "",
+      "dataType": "jsonata",
+      "mergeContext": "",
+      "mustacheAltTags": false,
+      "outputProperties": [],
+      "queue": "none",
+      "blockInputOverrides": true,
+      "domain": "button",
+      "service": "press",
+      "x": 480,
+      "y": 140,
+      "wires": [
+        []
+      ]
+    }
+  ]
+}

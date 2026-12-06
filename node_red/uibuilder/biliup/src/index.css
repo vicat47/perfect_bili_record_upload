@@ -1,0 +1,47 @@
+
+  :root { color-scheme: dark; --bg:#0b0e14; --card:rgba(22,27,34,.92); --border:#262c36; --text:#e6edf3; --muted:#8b949e; --blue:#58a6ff; --green:#56d364; --red:#ff7b72; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background: radial-gradient(1200px 600px at 20% -10%, #1f6feb22, transparent 60%), radial-gradient(900px 500px at 100% 0%, #56d36418, transparent 55%), var(--bg); color:var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif; }
+  .wrap { max-width:1100px; margin:0 auto; padding:32px 20px 48px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:20px; }
+  h1 { font-size:22px; margin:0; letter-spacing:-.01em; }
+  .sub { color:var(--muted); font-size:13px; margin-top:4px; }
+  .badge { display:inline-flex; align-items:center; padding:5px 11px; border-radius:999px; font-size:12px; font-weight:650; white-space:nowrap; }
+  .badge.on { background:#1f6feb22; color:var(--blue); border:1px solid #1f6feb55; }
+  .badge.on::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--green); margin-right:7px; animation:pulse 1.6s infinite; }
+  .badge.off { background:#8b949e22; color:var(--muted); border:1px solid #8b949e55; }
+  .badge.err { background:#f8514922; color:var(--red); border:1px solid #f8514955; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 #56d36488} 70%{box-shadow:0 0 0 8px #56d36400} 100%{box-shadow:0 0 0 0 #56d36400} }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; box-shadow:0 8px 24px #00000033; }
+  .hero { display:grid; grid-template-columns:240px 1fr; gap:28px; padding:24px; align-items:center; }
+  .ring-wrap { position:relative; width:220px; height:220px; margin:0 auto; }
+  .ring { width:100%; height:100%; transform:rotate(-90deg); }
+  .ring-bg { fill:none; stroke:#21262d; stroke-width:12; }
+  .ring-fg { fill:none; stroke:url(#grad); stroke-width:12; stroke-linecap:round; transition:stroke-dashoffset .5s ease; filter:drop-shadow(0 0 6px #2f81f755); }
+  .ring-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .percent { font-size:40px; font-weight:800; letter-spacing:-.03em; }
+  .ring-label { color:var(--muted); font-size:12px; margin-top:2px; }
+  .hero-info { min-width:0; }
+  .label { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+  .filename { font-size:20px; font-weight:650; margin:6px 0 18px; overflow-wrap:anywhere; }
+  .meta-row { display:flex; gap:32px; flex-wrap:wrap; margin-bottom:16px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:14px; }
+  .progress-line { height:8px; background:#21262d; border-radius:999px; overflow:hidden; }
+  .progress-line > div { height:100%; width:0; background:linear-gradient(90deg,#2f81f7,#56d364); border-radius:999px; transition:width .5s ease; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin:16px 0; }
+  .stat { padding:18px; min-height:120px; display:flex; flex-direction:column; justify-content:space-between; }
+  .stat-value { font-size:26px; font-weight:750; margin:6px 0; letter-spacing:-.02em; }
+  .spark { margin-top:8px; }
+  .spark canvas { width:100%; height:44px; display:block; }
+  .muted { color:var(--muted); font-size:12px; }
+  .queue-card { padding:20px 22px; margin-top:16px; }
+  .section-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .section-head h2 { font-size:14px; font-weight:650; margin:0; }
+  .pill { background:#21262d; border:1px solid var(--border); color:var(--muted); border-radius:999px; padding:2px 9px; font-size:12px; }
+  .queue-list { display:flex; flex-direction:column; gap:8px; }
+  .queue-item { display:flex; justify-content:space-between; gap:16px; align-items:center; padding:10px 12px; background:#0d1117; border:1px solid #21262d; border-radius:10px; }
+  .queue-item .name { font-size:13px; overflow-wrap:anywhere; }
+  .queue-item .bvid { color:var(--muted); font-size:12px; }
+  .empty { color:var(--muted); font-size:13px; padding:10px 0; }
+  footer { margin-top:20px; color:var(--muted); font-size:12px; text-align:right; }
+  @media (max-width: 760px) { .hero { grid-template-columns:1fr; } .ring-wrap { width:190px; height:190px; } .stats { grid-template-columns:repeat(2,1fr); } }

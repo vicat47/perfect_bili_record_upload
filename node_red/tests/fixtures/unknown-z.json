@@ -1,0 +1,13 @@
+[
+  {
+    "id": "tab-z",
+    "type": "tab",
+    "label": "Unknown z"
+  },
+  {
+    "id": "z-1",
+    "type": "debug",
+    "z": "missing-tab",
+    "wires": []
+  }
+]

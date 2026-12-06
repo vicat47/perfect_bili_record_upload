@@ -9,6 +9,9 @@
 - OBS 切换语言后可重新打开脚本属性或重载脚本；队列 JSON、Redis 键和 BVID/profile 绑定行为不变。
 - 扩展 OBS stub 测试覆盖中英文标签、未知 locale 回退、语言切换刷新和队列 JSON 不变。
 - 更新 `obs_scripts/README.md`、`MEMORY.md` 和 `docs/architecture.md` 的配置页说明。
+- 新增 `node_red/` Node-RED 资产纳管：按 tab 拆分 flow、global config/subflow、uibuilder、palette 清单和 manifest；新增 Node 核心 CLI + PowerShell 导出/校验/部署/回滚入口。
+- 新增 Node-RED 静态校验、Function 单元测试和 mock Admin API 部署测试；敏感值用本地 `secrets.local.json` overlay，仓库只保留占位符。
+- 新增 `.opencode/skills/node-red/SKILL.md` 仓库化 runbook；未改变生产 Node-RED flow 行为。
 
 # 20261205
 
@@ -23,17 +26,17 @@
 - 新增 `win_scripts/plugin_switch.ps1` 和 `win_scripts/upload_switch.ps1`，默认 `-Status`，支持 `-On` / `-Off`、Redis 连接覆盖和 `-DryRun`。
 - `upload_video.ps1` 改为 5 秒超时轮询并在每轮检查开关，开关关闭时任务保留在队列中。
 - `PerfectBili.Common` 新增开关读取函数（`Get-PluginSwitchState`、`Test-PluginEnabled`、`Get-UploadSwitchState`、`Test-UploadEnabled`）和 profile 函数（`Test-UploadProfileName`、`Read-BiliupProfileConfig`、`Resolve-BiliupProfile`），模块版本提升到 1.1.5。
-- OBS 属性面板新增本地自动入队开关 `plugin_enabled`；profile 名单改为读取 `X:\record\OBS\source\.biliup\profiles.json`，下拉框显示 B 站用户名，支持 `Reload profiles from config`。
+- OBS 属性面板新增本地自动入队开关 `plugin_enabled`；profile 名单改为读取 `<SOURCE_DIR>\.biliup\profiles.json`，下拉框显示 B 站用户名，支持 `Reload profiles from config`。
 - OBS 选择 profile 后队列 JSON 增加可选 `profile` 字段（B 站 UID）；选择 `(uploader default)` 时保持旧格式。
 - `enqueue_render.ps1` 和 `Add-UploadQueue` 支持 `-Profile`，`profile` 是保留字段；`upload_video.ps1` 按共享 `profiles.json` 的默认/白名单和 `biliup-<UID>.json` 选择 cookie，未知账号失败关闭。
 - 修复 `enqueue_render.ps1` 的 `Files` 参数绑定，拖拽/位置参数和 `-Profile` 可同时使用。
 - 修复 Windows PowerShell 5.1 通过 `-File` 启动时参数默认值里的 `$PSScriptRoot` 为空的问题，配置文件路径改在脚本体内解析。
-- 新增 `docs/profiles.example.json`、`docs/node-red-profile.md`；全局 profile 配置位于 `X:\record\OBS\source\.biliup\profiles.json`，登录状态位于 `.biliup\auth\biliup-<UID>.json`；Node-RED `biliup 直接 v2` 尚未更新，profile 选账号需等时间窗口后才在生产生效。
+- 新增 `docs/profiles.example.json`、`docs/node-red-profile.md`；全局 profile 配置位于 `<SOURCE_DIR>\.biliup\profiles.json`，登录状态位于 `.biliup\auth\biliup-<UID>.json`；Node-RED `biliup 直传 v2` 尚未更新，profile 选账号需等时间窗口后才在生产生效。
 - 新增 `docs/node-red-switches.md`；Node-RED 开关同样需要等时间窗口后更新 flow。
 
 # 20261114
 
-- `Add-UploadQueue` 默认改为 `-QueueKey biliup:render-list`、`-FileNameStyle Leaf`，source/拆分文件统一走 Node-RED `biliup 直接 v2`。
+- `Add-UploadQueue` 默认改为 `-QueueKey biliup:render-list`、`-FileNameStyle Leaf`，source/拆分文件统一走 Node-RED `biliup 直传 v2`。
 - 禁用了旧的 `biliup:upload-list` Node-RED flow；不再使用 `输出` 目录里的旧 `biliup-cli 0.2.4` 和旧 cookies。
 - `Add-UploadQueue` 队列项默认只写 `filename` 和 `bvid`，不再写 Windows 的 `X:\...` `path` 字段；需要附加字段时用 `-Metadata`。
 - `Split-Video -OnlyInner` 恰好两个时间点时增加 `-ss`/`-t` 快速路径，不再先处理整个文件。

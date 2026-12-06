@@ -1,0 +1,632 @@
+{
+  "id": "a9b50eba3aca96ad",
+  "label": "biliup",
+  "disabled": false,
+  "info": "",
+  "env": [],
+  "nodes": [
+    {
+      "id": "80065b25131d2baa",
+      "type": "debug",
+      "z": "a9b50eba3aca96ad",
+      "name": "debug 3",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "payload",
+      "targetType": "msg",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 580,
+      "y": 40,
+      "wires": []
+    },
+    {
+      "id": "b30bb9fbea7f5f3b",
+      "type": "exec",
+      "z": "a9b50eba3aca96ad",
+      "command": "__LEGACY_OUTPUT_DIR__/biliup",
+      "addpay": "",
+      "append": "",
+      "useSpawn": "false",
+      "timer": "",
+      "winHide": false,
+      "oldrc": false,
+      "name": "",
+      "x": 810,
+      "y": 100,
+      "wires": [
+        [
+          "dda822c5a65d0dd7"
+        ],
+        [
+          "dda822c5a65d0dd7"
+        ],
+        [
+          "dda822c5a65d0dd7"
+        ]
+      ]
+    },
+    {
+      "id": "dda822c5a65d0dd7",
+      "type": "debug",
+      "z": "a9b50eba3aca96ad",
+      "name": "debug 4",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "payload",
+      "targetType": "msg",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 1040,
+      "y": 100,
+      "wires": []
+    },
+    {
+      "id": "63a826cbbbafa854",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "function 4",
+      "func": "/**\n * msg {payload:{filename: string, bvid: string}} 消息\n */\n\nnode.warn(msg.payload);\nreturn `upload ${msg.payload.filename}`;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 580,
+      "y": 100,
+      "wires": [
+        [
+          "b30bb9fbea7f5f3b"
+        ]
+      ]
+    },
+    {
+      "id": "98a9f310c496f6a8",
+      "type": "redis-in",
+      "z": "a9b50eba3aca96ad",
+      "d": true,
+      "server": "91283762bd885cc2",
+      "command": "blpop",
+      "name": "redis-40",
+      "topic": "biliup:upload-list",
+      "obj": true,
+      "timeout": 0,
+      "x": 420,
+      "y": 100,
+      "wires": [
+        [
+          "80065b25131d2baa",
+          "63a826cbbbafa854"
+        ]
+      ]
+    },
+    {
+      "id": "821c66abc48eb115",
+      "type": "redis-command",
+      "z": "a9b50eba3aca96ad",
+      "server": "91283762bd885cc2",
+      "command": "BLPOP",
+      "name": "blpop",
+      "topic": "biliup:upload-list",
+      "params": "[\"biliup:upload-list\", 0]",
+      "paramsType": "json",
+      "payloadType": "json",
+      "block": true,
+      "x": 630,
+      "y": 360,
+      "wires": [
+        [
+          "44b0c6b7fb18dbb5"
+        ]
+      ],
+      "d": true
+    },
+    {
+      "id": "d9c673df79a8b7a1",
+      "type": "inject",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "props": [
+        {
+          "p": "payload"
+        },
+        {
+          "p": "topic",
+          "vt": "str"
+        }
+      ],
+      "repeat": "",
+      "crontab": "",
+      "once": true,
+      "onceDelay": 0.1,
+      "topic": "",
+      "payload": "",
+      "payloadType": "date",
+      "x": 300,
+      "y": 360,
+      "wires": [
+        [
+          "50148a6d2cbb3612"
+        ]
+      ],
+      "d": true
+    },
+    {
+      "id": "4043b9bc8753fad7",
+      "type": "debug",
+      "z": "a9b50eba3aca96ad",
+      "name": "debug 5",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "false",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 1300,
+      "y": 340,
+      "wires": []
+    },
+    {
+      "id": "50148a6d2cbb3612",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "注入空对象",
+      "func": "return {};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 470,
+      "y": 360,
+      "wires": [
+        [
+          "821c66abc48eb115"
+        ]
+      ]
+    },
+    {
+      "id": "155bb583918c2dd2",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "构造命令",
+      "func": "let uploadData = msg.payload;\n\nreturn {\n    payload: `append --limit 6 --vid ${uploadData.bvid} __LEGACY_OUTPUT_DIR_CN__/${uploadData.filename}`\n};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 980,
+      "y": 360,
+      "wires": [
+        [
+          "61cc859eb9643e19"
+        ]
+      ]
+    },
+    {
+      "id": "a72017bf39acbd43",
+      "type": "uibuilder",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "topic": "",
+      "url": "biliup",
+      "okToGo": true,
+      "fwdInMessages": false,
+      "allowScripts": false,
+      "allowStyles": false,
+      "copyIndex": true,
+      "templateFolder": "ext-iife-vue3-nobuild",
+      "extTemplate": "TotallyInformation/uib-template-iife-vue3-nobuild",
+      "showfolder": false,
+      "reload": false,
+      "sourceFolder": "src",
+      "deployedVersion": "7.4.3",
+      "showMsgUib": false,
+      "title": "",
+      "descr": "",
+      "editurl": "vscode://vscode-remote/ssh-remote+nr.home.vicat.top/data/uibuilder/biliup/?windowId=_blank",
+      "x": 580,
+      "y": 160,
+      "wires": [
+        [],
+        []
+      ]
+    },
+    {
+      "id": "61cc859eb9643e19",
+      "type": "exec",
+      "z": "a9b50eba3aca96ad",
+      "command": "cd __LEGACY_OUTPUT_DIR__ && __LEGACY_OUTPUT_DIR__/biliup",
+      "addpay": "payload",
+      "append": "",
+      "useSpawn": "false",
+      "timer": "",
+      "winHide": false,
+      "oldrc": false,
+      "name": "上传视频",
+      "x": 1120,
+      "y": 340,
+      "wires": [
+        [
+          "4043b9bc8753fad7",
+          "7356e88188b4cf44"
+        ],
+        [
+          "4043b9bc8753fad7",
+          "7356e88188b4cf44"
+        ],
+        [
+          "50148a6d2cbb3612",
+          "6773a8caa04417c1",
+          "7356e88188b4cf44",
+          "0f973ee6dc1531ca"
+        ]
+      ]
+    },
+    {
+      "id": "6773a8caa04417c1",
+      "type": "debug",
+      "z": "a9b50eba3aca96ad",
+      "name": "debug 8",
+      "active": true,
+      "tosidebar": true,
+      "console": false,
+      "tostatus": false,
+      "complete": "false",
+      "statusVal": "",
+      "statusType": "auto",
+      "x": 1300,
+      "y": 460,
+      "wires": []
+    },
+    {
+      "id": "7ad350c0e8f61cdd",
+      "type": "subflow:ee420e824b39ae70",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "x": 1680,
+      "y": 380,
+      "wires": [
+        []
+      ],
+      "subflow": "ee420e824b39ae70"
+    },
+    {
+      "id": "f5190c58fa978425",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "构造微信消息",
+      "func": "let uploadData = flow.get(\"uploadVideo\")\nreturn {\n    payload: {\n        target: \"__WECHAT_WXID_1__\",\n        content: `视频 ${uploadData.filename} 已成功上传`\n    }\n};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1480,
+      "y": 380,
+      "wires": [
+        [
+          "7ad350c0e8f61cdd"
+        ]
+      ]
+    },
+    {
+      "id": "44b0c6b7fb18dbb5",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "保存渲染对象",
+      "func": "let uploadData = JSON.parse(msg.payload[1])\nflow.set(\"uploadVideo\", uploadData);\n\nmsg.payload = uploadData;\n\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 800,
+      "y": 360,
+      "wires": [
+        [
+          "155bb583918c2dd2",
+          "3c9fa46d31cb8382"
+        ]
+      ]
+    },
+    {
+      "id": "f2dbf2a857e6416e",
+      "type": "redis-command",
+      "z": "a9b50eba3aca96ad",
+      "server": "91283762bd885cc2",
+      "command": "SET",
+      "name": "set",
+      "topic": "biliup:processing:uploading",
+      "params": "",
+      "paramsType": "json",
+      "payloadType": "json",
+      "block": true,
+      "x": 1150,
+      "y": 280,
+      "wires": [
+        []
+      ]
+    },
+    {
+      "id": "3c9fa46d31cb8382",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "格式化 JSON",
+      "func": "msg.payload = JSON.stringify(msg.payload);\n\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 990,
+      "y": 280,
+      "wires": [
+        [
+          "f2dbf2a857e6416e"
+        ]
+      ]
+    },
+    {
+      "id": "1b7bfa785bac5950",
+      "type": "redis-command",
+      "z": "a9b50eba3aca96ad",
+      "server": "91283762bd885cc2",
+      "command": "DEL",
+      "name": "删除无用键",
+      "topic": "biliup:processing:uploading",
+      "params": "[]",
+      "paramsType": "json",
+      "payloadType": "json",
+      "block": false,
+      "x": 1470,
+      "y": 420,
+      "wires": [
+        []
+      ]
+    },
+    {
+      "id": "d0d8a1ec2d139d6b",
+      "type": "inject",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "props": [
+        {
+          "p": "payload"
+        },
+        {
+          "p": "topic",
+          "vt": "str"
+        }
+      ],
+      "repeat": "",
+      "crontab": "",
+      "once": false,
+      "onceDelay": 0.1,
+      "topic": "",
+      "payload": "",
+      "payloadType": "date",
+      "x": 1310,
+      "y": 420,
+      "wires": [
+        [
+          "1b7bfa785bac5950"
+        ]
+      ]
+    },
+    {
+      "id": "79d065cc1522a6c2",
+      "type": "inject",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "props": [
+        {
+          "p": "payload"
+        }
+      ],
+      "repeat": "",
+      "crontab": "",
+      "once": false,
+      "onceDelay": 0.1,
+      "topic": "",
+      "payload": "{\"bvid\": \"BV1K4Y1zMEW3\",\"filename\": \"2025-08-22_23-05-04.mp4\" }",
+      "payloadType": "json",
+      "x": 810,
+      "y": 280,
+      "wires": [
+        [
+          "3c9fa46d31cb8382"
+        ]
+      ]
+    },
+    {
+      "id": "7356e88188b4cf44",
+      "type": "file",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "filename": "nohup.log",
+      "filenameType": "str",
+      "appendNewline": true,
+      "createDir": false,
+      "overwriteFile": "false",
+      "encoding": "utf8",
+      "x": 1300,
+      "y": 300,
+      "wires": [
+        []
+      ]
+    },
+    {
+      "id": "0f973ee6dc1531ca",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "处理异常",
+      "func": "if (msg.payload.code != 0) {\n    node.error(\"error uploading video\", msg);\n    return null;\n}\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1300,
+      "y": 380,
+      "wires": [
+        [
+          "f5190c58fa978425",
+          "1b7bfa785bac5950"
+        ]
+      ]
+    },
+    {
+      "id": "72dfdc4afda27d95",
+      "type": "catch",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "scope": [
+        "0f973ee6dc1531ca"
+      ],
+      "uncaught": false,
+      "x": 1280,
+      "y": 500,
+      "wires": [
+        [
+          "d3f1ca5e8038d07c"
+        ]
+      ]
+    },
+    {
+      "id": "d3f1ca5e8038d07c",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "构造微信错误消息",
+      "func": "let uploadData = flow.get(\"uploadVideo\")\nreturn {\n    payload: {\n        target: \"__WECHAT_WXID_1__\",\n        content: `视频 ${uploadData.filename} 上传失败，请检查。错误内容为：${msg.payload.message}`\n    }\n};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1490,
+      "y": 460,
+      "wires": [
+        [
+          "7ad350c0e8f61cdd"
+        ]
+      ]
+    },
+    {
+      "id": "a494cde9ddd1e9c3",
+      "type": "inject",
+      "z": "a9b50eba3aca96ad",
+      "name": "",
+      "props": [
+        {
+          "p": "payload"
+        },
+        {
+          "p": "topic",
+          "vt": "str"
+        }
+      ],
+      "repeat": "",
+      "crontab": "",
+      "once": false,
+      "onceDelay": 0.1,
+      "topic": "",
+      "payload": "",
+      "payloadType": "date",
+      "x": 310,
+      "y": 540,
+      "wires": [
+        [
+          "3d12ac98d25b7bcf"
+        ]
+      ]
+    },
+    {
+      "id": "3d12ac98d25b7bcf",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "注入空对象",
+      "func": "return {};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 470,
+      "y": 540,
+      "wires": [
+        [
+          "c411a844380af3c8"
+        ]
+      ]
+    },
+    {
+      "id": "c411a844380af3c8",
+      "type": "redis-command",
+      "z": "a9b50eba3aca96ad",
+      "server": "91283762bd885cc2",
+      "command": "GET",
+      "name": "get",
+      "topic": "biliup:processing:uploading",
+      "params": "[]",
+      "paramsType": "json",
+      "payloadType": "json",
+      "block": true,
+      "x": 630,
+      "y": 540,
+      "wires": [
+        [
+          "b77ad12ff8708125"
+        ]
+      ]
+    },
+    {
+      "id": "3bbab10e3d1df94c",
+      "type": "redis-out",
+      "z": "a9b50eba3aca96ad",
+      "server": "91283762bd885cc2",
+      "command": "rpush",
+      "name": "append",
+      "topic": "biliup:upload-list",
+      "obj": false,
+      "x": 960,
+      "y": 540,
+      "wires": []
+    },
+    {
+      "id": "b77ad12ff8708125",
+      "type": "function",
+      "z": "a9b50eba3aca96ad",
+      "name": "function 11",
+      "func": "return msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 790,
+      "y": 540,
+      "wires": [
+        [
+          "3bbab10e3d1df94c"
+        ]
+      ]
+    }
+  ]
+}

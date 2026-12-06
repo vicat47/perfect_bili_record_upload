@@ -1,0 +1,13 @@
+[
+  {
+    "id": "tab-wire",
+    "type": "tab",
+    "label": "Dangling wire"
+  },
+  {
+    "id": "wire-1",
+    "type": "inject",
+    "z": "tab-wire",
+    "wires": [["missing-node"]]
+  }
+]

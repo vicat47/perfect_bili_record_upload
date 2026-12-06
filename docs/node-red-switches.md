@@ -2,11 +2,11 @@
 
 ## 状态
 
-本文档定义后续 Node-RED `biliup 直接 v2` flow 需要实现的开关契约，**当前 flow 尚未修改**。在 Node-RED 时间窗口完成更新前：
+本文档定义后续 Node-RED `biliup 直传 v2` flow 需要实现的开关契约，**当前 flow 尚未修改**。在 Node-RED 时间窗口完成更新前：
 
 - `biliup:plugin-enabled` 只能阻止 OBS 新增自动入队任务，已经进入 `biliup:render-list` 的任务仍会被旧 flow 上传。
 - `biliup:upload-enabled` 对生产 Node-RED 不生效；仓库内的 `upload_video.ps1` 会遵守，但它不是当前生产上传端。
-- 需要在 Node-RED 更新前紧急停止上传时，继续使用现有的停 flow / 停 Node-RED 方式，不能只依赖 `upload_switch.ps1 -Off`。
+- 需要在 Node-RED 更新前紧急停止上传时，继续使用现有的停 flow / 停 Node-RED 方式，不能只依赖 `upload_switch.ps1 -Off`。紧急停止：在编辑器禁用 `biliup 直传 v2` tab，或按本地 `node_red/deployment.local.json` 的 SSH/容器信息执行 `docker stop <container>`；恢复用 `docker start`。停容器前确认 `biliup:processing:uploading` 为空，避免截断上传。
 
 ## Redis 键
 
@@ -79,7 +79,7 @@ const effectiveUpload = pluginEnabled && uploadEnabled;
 
 ## 与 profile 变更的关系
 
-OBS 从 `X:\record\OBS\source\.biliup\profiles.json` 读取 profile 名单，并把选中的 B 站 UID 写入队列 JSON；上传端按 profile 选择 biliup 账号的映射属于 `add-upload-profile-and-switch` 变更，当前 Node-RED flow 会忽略该字段。
+OBS 从 `<SOURCE_DIR>\.biliup\profiles.json` 读取 profile 名单，并把选中的 B 站 UID 写入队列 JSON；上传端按 profile 选择 biliup 账号的映射属于 `add-upload-profile-and-switch` 变更，当前 Node-RED flow 会忽略该字段。
 
 - 更新开关 flow 时不需要处理 profile，但 MUST 保留任务原始 JSON，不要把未知字段丢掉。
 - 后续 profile 变更会让 Node-RED 读取同一份 `profiles.json`，按 UID 解析 `biliup-<UID>.json`；在它完成前，profile 只是队列标识，不改变上传账号。

@@ -1,0 +1,455 @@
+{
+  "id": "478da32c6371f90c",
+  "label": "biliup 直传 v2",
+  "disabled": false,
+  "info": "直传版 biliup 流程（v2）\n\n数据源：biliup:render-list，元素格式 {\"filename\":\"...\",\"bvid\":\"BV...\"}\n- 不再经过 Windows 渲染 worker，直接上传 __SOURCE_DIR__ 下的源文件。\n- 若存在 <base>_split_N.<ext>，按 N 从小到大依次上传，每个文件作为一个分 P。\n- 若队列项本身就是 _split_N 文件，则只上传该文件，避免重复。\n- 使用 __BILIUP_BIN__（v1.3.4），并通过 -u 指定 __COOKIES_PATH__。\n- 成功/失败都会清理 biliup:processing:uploading；失败任务进入 biliup:upload-failed。\n- 默认禁用。确认后右键此 tab -> Enable。\n\n注意：\n1. 启用前请停止 Windows 渲染 worker，避免和本流程争抢 biliup:render-list。\n2. 当前 cookies.json 已过期（B 站返回 61000），需要先执行 biliup login 扫码刷新。\n3. 分 P 上传中途失败时，已上传的分 P 不会回滚；失败任务会进入 biliup:upload-failed，重试前请确认已上传到第几 P。\n\n===== 实时监控 =====\n页面：uibuilder /biliup/\nJSON：/biliup-progress\n圆环进度、速度曲线、队列/失败卡片，每 1 秒刷新。",
+  "env": [
+    {
+      "name": "BILIUP_BIN",
+      "value": "__BILIUP_BIN__",
+      "type": "str"
+    },
+    {
+      "name": "SOURCE_DIR",
+      "value": "__SOURCE_DIR__",
+      "type": "str"
+    },
+    {
+      "name": "COOKIES",
+      "value": "__COOKIES_PATH__",
+      "type": "str"
+    },
+    {
+      "name": "WECHAT_TARGET",
+      "value": "__WECHAT_WXID_1__",
+      "type": "str"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "43991d0b3d406f5c",
+      "type": "comment",
+      "z": "478da32c6371f90c",
+      "name": "上传流程",
+      "info": "JSON：/biliup-progress\n页面：uibuilder /biliup/\n\n圆环进度、速度曲线、队列/失败卡片。每 1 秒轮询。",
+      "x": 100,
+      "y": 20,
+      "wires": []
+    },
+    {
+      "id": "60d3bfa8d164774f",
+      "type": "inject",
+      "z": "478da32c6371f90c",
+      "name": "启动",
+      "props": [
+        {
+          "p": "payload"
+        }
+      ],
+      "repeat": "",
+      "crontab": "",
+      "once": true,
+      "onceDelay": 0.5,
+      "topic": "",
+      "payload": "",
+      "payloadType": "date",
+      "x": 100,
+      "y": 140,
+      "wires": [
+        [
+          "98d1d794d63e2f45"
+        ]
+      ]
+    },
+    {
+      "id": "98d1d794d63e2f45",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "初始化",
+      "func": "flow.set('directLog', '');\nflow.set('directErr', '');\nreturn {};",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 300,
+      "y": 140,
+      "wires": [
+        [
+          "87a140caa4f9fbb6"
+        ]
+      ]
+    },
+    {
+      "id": "87a140caa4f9fbb6",
+      "type": "redis-command",
+      "z": "478da32c6371f90c",
+      "server": "91283762bd885cc2",
+      "command": "BLPOP",
+      "name": "取直传任务",
+      "topic": "",
+      "params": "[\"biliup:render-list\", 0]",
+      "paramsType": "json",
+      "payloadType": "json",
+      "block": true,
+      "x": 500,
+      "y": 140,
+      "wires": [
+        [
+          "d01fe9bfce47647f"
+        ]
+      ]
+    },
+    {
+      "id": "d01fe9bfce47647f",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "解析任务并生成命令",
+      "func": "const task = (() => {\n    let raw = msg.payload;\n    if (Array.isArray(raw)) raw = raw[1];\n    if (typeof raw === 'string') {\n        try { raw = JSON.parse(raw); } catch (e) { throw new Error('invalid task JSON: ' + raw); }\n    }\n    if (!raw || typeof raw !== 'object') throw new Error('invalid task payload');\n    return raw;\n})();\n\nconst filename = String(task.filename || '').trim();\nconst bvid = String(task.bvid || '').trim();\nif (!filename || !bvid) throw new Error('missing filename or bvid: ' + JSON.stringify(task));\nif (!/^[^\\/\\\\\\0]+\\.(mkv|mp4|flv|ts|mov)$/i.test(filename)) throw new Error('unsupported filename: ' + filename);\nif (filename.includes('..') || /[\"'`$\\\\\\r\\n]/.test(filename)) throw new Error('unsafe filename: ' + filename);\nif (!/^BV[0-9A-Za-z]+$/.test(bvid)) throw new Error('invalid bvid: ' + bvid);\n\nconst src = (env.get('SOURCE_DIR') || '__SOURCE_DIR__').replace(/\\/$/, '');\nconst bin = env.get('BILIUP_BIN') || '__BILIUP_BIN__';\nconst cookies = env.get('COOKIES') || '__LEGACY_COOKIES_PATH__';\nconst extMatch = filename.match(/\\.[^.]+$/);\nconst ext = extMatch ? extMatch[0] : '';\nconst base = ext ? filename.slice(0, -ext.length) : filename;\nconst isSplit = /_split_\\d+$/.test(base);\nconst taskJson = JSON.stringify({ filename, bvid });\n\nflow.set('directTask', task);\nflow.set('directTaskJson', taskJson);\n\nconst prefix = `\"${bin}\" -u \"${cookies}\" append --limit 6 --vid \"${bvid}\"`;\nlet script;\nif (isSplit) {\n    script = `f=\"${src}/${filename}\"\n[ -f \"$f\" ] || { echo \"missing: $f\" >&2; exit 2; }\nexec ${prefix} \"$f\"`;\n} else {\n    script = `found=0\ni=1\nwhile [ \"$i\" -le 200 ]; do\n  f=\"${src}/${base}_split_\\${i}${ext}\"\n  if [ -f \"$f\" ]; then\n    ${prefix} \"$f\" || { echo \"failed: $f\" >&2; exit $?; }\n    found=1\n  fi\n  i=$((i+1))\ndone\nif [ \"$found\" -eq 0 ]; then\n  f=\"${src}/${filename}\"\n  [ -f \"$f\" ] || { echo \"missing: $f\" >&2; exit 2; }\n  exec ${prefix} \"$f\"\nfi\nexit 0`;\n}\n\nreturn [\n    { payload: \"-c '\" + script.replace(/'/g, \"'\\\\''\") + \"'\" },\n    { payload: taskJson },\n];",
+      "outputs": 2,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 700,
+      "y": 140,
+      "wires": [
+        [
+          "dc7fb762cb778023"
+        ],
+        [
+          "2c6a18c5c512369d"
+        ]
+      ]
+    },
+    {
+      "id": "2c6a18c5c512369d",
+      "type": "redis-command",
+      "z": "478da32c6371f90c",
+      "server": "91283762bd885cc2",
+      "command": "SET",
+      "name": "标记上传中",
+      "topic": "biliup:processing:uploading",
+      "params": "",
+      "paramsType": "json",
+      "payloadType": "json",
+      "block": true,
+      "x": 920,
+      "y": 60,
+      "wires": [
+        []
+      ]
+    },
+    {
+      "id": "dc7fb762cb778023",
+      "type": "exec",
+      "z": "478da32c6371f90c",
+      "command": "/bin/sh",
+      "addpay": "payload",
+      "append": "",
+      "useSpawn": "false",
+      "timer": "",
+      "winHide": false,
+      "oldrc": false,
+      "name": "biliup 直传",
+      "x": 920,
+      "y": 140,
+      "wires": [
+        [
+          "008aaa5cf1d5f650"
+        ],
+        [
+          "eaa605f4b3404dc0"
+        ],
+        [
+          "8934aa6395813b1b"
+        ]
+      ]
+    },
+    {
+      "id": "008aaa5cf1d5f650",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "记录 stdout",
+      "func": "flow.set('directLog', String(msg.payload || '').slice(-4000));\nreturn null;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1160,
+      "y": 60,
+      "wires": [
+        []
+      ]
+    },
+    {
+      "id": "eaa605f4b3404dc0",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "记录 stderr",
+      "func": "flow.set('directErr', String(msg.payload || '').slice(-4000));\nreturn null;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1160,
+      "y": 140,
+      "wires": [
+        []
+      ]
+    },
+    {
+      "id": "8934aa6395813b1b",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "处理上传结果",
+      "func": "const code = (msg.payload && typeof msg.payload.code === 'number') ? msg.payload.code : 1;\nconst task = flow.get('directTask') || {};\nconst name = task.filename || '未知视频';\nconst target = env.get('WECHAT_TARGET') || '__WECHAT_WXID_1__';\nconst err = String(flow.get('directErr') || '').trim();\nconst log = String(flow.get('directLog') || '').trim();\nconst detail = (err || log || '').slice(-500);\nconst cleanup = { payload: '', topic: 'biliup:processing:uploading' };\n\nif (code === 0) {\n    return [\n        { payload: { target, content: `视频 ${name} 直传完成` } },\n        cleanup,\n        null,\n    ];\n}\nreturn [\n    { payload: { target, content: `视频 ${name} 直传失败（退出码 ${code}）：${detail}` } },\n    cleanup,\n    { payload: flow.get('directTaskJson') || JSON.stringify(task) },\n];",
+      "outputs": 3,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1160,
+      "y": 220,
+      "wires": [
+        [
+          "c51aa173d3ae6c42"
+        ],
+        [
+          "aa5b5ede01117ce7"
+        ],
+        [
+          "96f10fad371056e3"
+        ]
+      ]
+    },
+    {
+      "id": "c51aa173d3ae6c42",
+      "type": "subflow:ee420e824b39ae70",
+      "z": "478da32c6371f90c",
+      "name": "发送微信",
+      "x": 1400,
+      "y": 200,
+      "wires": [
+        []
+      ],
+      "subflow": "ee420e824b39ae70"
+    },
+    {
+      "id": "aa5b5ede01117ce7",
+      "type": "redis-command",
+      "z": "478da32c6371f90c",
+      "server": "91283762bd885cc2",
+      "command": "DEL",
+      "name": "清理上传状态",
+      "topic": "biliup:processing:uploading",
+      "params": "[]",
+      "paramsType": "json",
+      "payloadType": "json",
+      "block": false,
+      "x": 1400,
+      "y": 280,
+      "wires": [
+        [
+          "98d1d794d63e2f45"
+        ]
+      ]
+    },
+    {
+      "id": "96f10fad371056e3",
+      "type": "redis-out",
+      "z": "478da32c6371f90c",
+      "server": "91283762bd885cc2",
+      "command": "rpush",
+      "name": "失败任务入队",
+      "topic": "biliup:upload-failed",
+      "obj": false,
+      "x": 1400,
+      "y": 360,
+      "wires": []
+    },
+    {
+      "id": "5869100860b39cf8",
+      "type": "catch",
+      "z": "478da32c6371f90c",
+      "name": "捕获异常",
+      "scope": [
+        "d01fe9bfce47647f",
+        "dc7fb762cb778023",
+        "8934aa6395813b1b"
+      ],
+      "uncaught": false,
+      "x": 920,
+      "y": 360,
+      "wires": [
+        [
+          "de4965ec05a0dd64"
+        ]
+      ]
+    },
+    {
+      "id": "de4965ec05a0dd64",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "处理异常",
+      "func": "const task = flow.get('directTask') || {};\nconst name = task.filename || '未知任务';\nconst target = env.get('WECHAT_TARGET') || '__WECHAT_WXID_1__';\nconst err = msg.error || {};\nconst detail = String(err.message || err.stack || JSON.stringify(err) || 'unknown error').slice(0, 500);\nconst cleanup = { payload: '', topic: 'biliup:processing:uploading' };\nconst taskJson = flow.get('directTaskJson') || '';\nreturn [\n    { payload: { target, content: `biliup 直传异常：${name}：${detail}` } },\n    cleanup,\n    taskJson ? { payload: taskJson } : null,\n];",
+      "outputs": 3,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 1160,
+      "y": 360,
+      "wires": [
+        [
+          "c51aa173d3ae6c42"
+        ],
+        [
+          "aa5b5ede01117ce7"
+        ],
+        [
+          "96f10fad371056e3"
+        ]
+      ]
+    },
+    {
+      "id": "64dea2d7d206cb03",
+      "type": "http in",
+      "z": "478da32c6371f90c",
+      "name": "进度 JSON",
+      "url": "/biliup-progress",
+      "method": "get",
+      "upload": false,
+      "swaggerDoc": "",
+      "x": 100,
+      "y": 620,
+      "wires": [
+        [
+          "b16a36b478135923"
+        ]
+      ]
+    },
+    {
+      "id": "b16a36b478135923",
+      "type": "exec",
+      "z": "478da32c6371f90c",
+      "command": "pid=\"\"\nfor p in $(pgrep -f \"biliup.*append\" 2>/dev/null); do\n  comm=$(cat /proc/$p/comm 2>/dev/null)\n  if [ \"$comm\" = \"biliup\" ]; then pid=$p; break; fi\ndone\necho \"PID=$pid\"\nif [ -n \"$pid\" ]; then\n  tr \"\\0\" \" \" < /proc/$pid/cmdline 2>/dev/null | sed \"s/^/CMDLINE=/\"\n  for f in /proc/$pid/fd/*; do\n    t=$(readlink \"$f\" 2>/dev/null)\n    case \"$t\" in\n      *.mkv|*.mp4|*.flv|*.ts|*.mov)\n        echo \"FILE=$t\"\n        grep -E \"^pos:\" /proc/$pid/fdinfo/$(basename \"$f\") 2>/dev/null\n        size=$(stat -c %s \"$t\" 2>/dev/null || ls -l \"$t\" 2>/dev/null | awk \"{print \\$5}\")\n        echo \"SIZE=$size\"\n        ;;\n    esac\n  done\n  echo \"---io---\"\n  grep -E \"rchar|wchar|read_bytes\" /proc/$pid/io 2>/dev/null\nfi\ncd /data && node -e \"const Redis=require('ioredis'); const r=new Redis({host:'__NAS_HOST__',port:6379}); Promise.all([r.llen('biliup:render-list'),r.llen('biliup:upload-failed'),r.get('biliup:processing:uploading'),r.lrange('biliup:render-list',0,19),r.lrange('biliup:upload-failed',0,4)]).then(([q,f,p,qi,fi])=>{console.log('QUEUE='+q);console.log('FAILED='+f);console.log('PROC='+p);console.log('QUEUEJSON='+JSON.stringify(qi));console.log('FAILEDJSON='+JSON.stringify(fi));return r.quit();}).catch(e=>{console.error(e);process.exit(1);})\"",
+      "addpay": "",
+      "append": "",
+      "useSpawn": "false",
+      "timer": "",
+      "winHide": false,
+      "oldrc": false,
+      "name": "采集 biliup 进度",
+      "x": 300,
+      "y": 620,
+      "wires": [
+        [
+          "999a4d7a22723a8f"
+        ],
+        [
+          "999a4d7a22723a8f"
+        ],
+        []
+      ]
+    },
+    {
+      "id": "999a4d7a22723a8f",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "解析进度",
+      "func": "const out = String(msg.payload || '');\nconst lines = out.split(/\\r?\\n/);\nconst get = (prefix) => {\n    const line = lines.find(l => l.startsWith(prefix));\n    return line ? line.slice(prefix.length).trim() : '';\n};\nconst parseItems = (raw) => {\n    if (!raw) return [];\n    try {\n        const arr = JSON.parse(raw);\n        if (!Array.isArray(arr)) return [];\n        return arr.map(s => {\n            if (typeof s === 'string') {\n                try { return JSON.parse(s); } catch (e) { return { filename: s }; }\n            }\n            return s;\n        });\n    } catch (e) {\n        return [];\n    }\n};\nconst pid = get('PID=');\nconst file = get('FILE=');\nconst size = parseInt(get('SIZE=') || '0', 10);\nconst queue = parseInt(get('QUEUE=') || '0', 10);\nconst failed = parseInt(get('FAILED=') || '0', 10);\nconst procRaw = get('PROC=');\nlet proc = null;\nif (procRaw && procRaw !== 'null') {\n    try { proc = JSON.parse(procRaw); } catch (e) {}\n}\nconst wchar = parseInt(get('wchar:') || '0', 10);\nconst rchar = parseInt(get('rchar:') || '0', 10);\nlet bytes = 0;\nif (wchar > 0) {\n    bytes = wchar;\n} else {\n    const positions = lines.filter(l => l.startsWith('pos:'))\n        .map(l => parseInt((l.split('\\t')[1] || l.split(':')[1] || '0').trim(), 10))\n        .filter(n => n > 0);\n    if (positions.length) bytes = Math.max(...positions);\n    else if (rchar > 0) bytes = rchar;\n}\nconst filename = (proc && proc.filename) || (file ? file.split('/').pop() : '');\nlet bvid = (proc && proc.bvid) || '';\nif (!bvid) {\n    const m = out.match(/--vid\\s+(BV[0-9A-Za-z]+)/);\n    if (m) bvid = m[1];\n}\nconst percent = size > 0 ? Math.min(100, bytes / size * 100) : 0;\nconst now = Date.now();\nconst last = flow.get('lastSample');\nlet speed = 0;\nif (last && now > last.time && bytes >= last.bytes) {\n    speed = (bytes - last.bytes) / ((now - last.time) / 1000);\n}\nflow.set('lastSample', { bytes, time: now });\nconst eta = speed > 0 && size > bytes ? (size - bytes) / speed : null;\nmsg.payload = {\n    active: !!pid,\n    pid,\n    filename,\n    bvid,\n    bytes,\n    size,\n    percent: Math.round(percent * 10) / 10,\n    speed,\n    eta,\n    queue,\n    failed,\n    queueItems: parseItems(get('QUEUEJSON=')),\n    failedItems: parseItems(get('FAILEDJSON=')),\n    updated: new Date().toISOString(),\n    raw: out.slice(-2000),\n};\nmsg.headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 520,
+      "y": 620,
+      "wires": [
+        [
+          "a51d77d2dd618074"
+        ]
+      ]
+    },
+    {
+      "id": "a51d77d2dd618074",
+      "type": "http response",
+      "z": "478da32c6371f90c",
+      "name": "返回 JSON",
+      "statusCode": "",
+      "headers": {},
+      "x": 740,
+      "y": 620,
+      "wires": []
+    },
+    {
+      "id": "07a62efcf6f945d2",
+      "type": "catch",
+      "z": "478da32c6371f90c",
+      "name": "捕获监控异常",
+      "scope": [
+        "b16a36b478135923",
+        "999a4d7a22723a8f"
+      ],
+      "uncaught": false,
+      "x": 300,
+      "y": 740,
+      "wires": [
+        [
+          "fc8304fa4a002c3f"
+        ]
+      ]
+    },
+    {
+      "id": "fc8304fa4a002c3f",
+      "type": "function",
+      "z": "478da32c6371f90c",
+      "name": "错误响应",
+      "func": "msg.statusCode = 500;\nmsg.headers = { \"Content-Type\": \"application/json; charset=utf-8\" };\nmsg.payload = { error: String((msg.error && msg.error.message) || \"monitor error\") };\nreturn msg;",
+      "outputs": 1,
+      "timeout": 0,
+      "noerr": 0,
+      "initialize": "",
+      "finalize": "",
+      "libs": [],
+      "x": 520,
+      "y": 740,
+      "wires": [
+        [
+          "c38a8e0cfd545df7"
+        ]
+      ]
+    },
+    {
+      "id": "c38a8e0cfd545df7",
+      "type": "http response",
+      "z": "478da32c6371f90c",
+      "name": "返回错误",
+      "statusCode": "",
+      "headers": {},
+      "x": 740,
+      "y": 740,
+      "wires": []
+    },
+    {
+      "id": "54f62b2a135b9232",
+      "type": "comment",
+      "z": "478da32c6371f90c",
+      "name": "监控接口",
+      "info": "JSON：/biliup-progress\n页面：uibuilder /biliup/\n\n圆环进度、速度曲线、队列/失败卡片。每 1 秒轮询。",
+      "x": 100,
+      "y": 520,
+      "wires": []
+    }
+  ]
+}
